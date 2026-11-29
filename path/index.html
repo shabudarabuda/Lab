@@ -96,7 +96,7 @@
   .intro{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:0 10px;min-height:0}
   .intro .ttl{font-size:clamp(30px,8.4vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.08;text-wrap:balance}
   .intro .ttl2{font-size:15px;color:var(--dim);margin-top:6px}
-  .intro .ld{margin-top:26px;font-size:17px;font-weight:500;line-height:1.35;text-wrap:balance}
+  .intro .ld{margin-top:22px;font-size:16.5px;font-weight:400;line-height:1.35;text-wrap:balance}
   .intro .ab{margin-top:12px;font-size:14.5px;line-height:1.5;color:#c9c8c4;text-wrap:pretty}
   .intro .hw{margin-top:12px;font-size:13.5px;line-height:1.45;color:var(--dim);text-wrap:balance}
   .intro .s2{display:block;font-size:12.5px;color:var(--faint);margin-top:4px;font-weight:400}
@@ -136,9 +136,8 @@ const STR = {
         "It's a mirror, not a verdict: it measures closeness of ideas against simplified profiles, not faith or belonging."],
   again:["Otra vez","Ещё раз","Again"],
   title:["¿Cuál es tu camino?","Какой твой путь?","Which path is yours?"],
-  lead:["Dieciséis situaciones de la vida diaria. Sin preguntas sobre fe.","Шестнадцать бытовых ситуаций. Ни одного вопроса о вере.","Sixteen everyday situations. Not a single question about faith."],
-  about:["Tus reacciones muestran a qué religión o filosofía está más cerca tu forma de ver el mundo: entre diecisiete, del budismo al estoicismo.","По вашим реакциям тест покажет, к какой религии или философии ближе ваш взгляд на мир: из семнадцати, от буддизма до стоицизма.","From your reactions, the test shows which religion or philosophy your outlook is closest to: out of seventeen, from Buddhism to Stoicism."],
-  how:["No hay respuestas correctas. Elige lo primero que sientas.","Правильных ответов нет. Выбирайте то, что откликнулось первым.","There are no right answers. Pick whatever comes first."],
+  lead:["16 situaciones cotidianas mostrarán a qué enseñanza estás más cerca.","16 бытовых ситуаций покажут, к какому учению вы ближе.","16 everyday moments show which teaching you're closest to."],
+  how:["Responde sin pensar.","Отвечайте не думая.","Answer without thinking."],
   time:["2 minutos","2 минуты","2 minutes"],
   start:["Empezar","Начать","Start"],
   hint:["Lo primero que sientas","Первое, что откликнулось","Go with your first feeling"],
@@ -318,8 +317,7 @@ function showIntro(){
     <div class="intro fade">
       <div class="ttl">${big(STR.title)}</div>
       ${L.sub ? `<div class="ttl2">${small(STR.title)}</div>` : ""}
-      ${two("lead","ld")}${two("about","ab")}${two("how","hw")}
-      <div class="tm">${Q.length} · ${big(STR.time)}</div>
+      ${two("lead","ld")}${two("how","hw")}
     </div>
     <button class="again" id="go">${big(STR.start)}${L.sub ? `<small>${small(STR.start)}</small>` : ""}</button>`;
   $("#go").onclick = () => { started = true; reset(); showQ(); };
