@@ -93,6 +93,14 @@
     background:var(--fg);color:#0a0a0a;cursor:pointer;transition:transform .12s}
   .again:active{transform:scale(.98)}
   .again small{display:block;font-size:12px;font-weight:400;color:#5a5a56;margin-top:2px}
+  .intro{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:0 10px;min-height:0}
+  .intro .ttl{font-size:clamp(30px,8.4vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.08;text-wrap:balance}
+  .intro .ttl2{font-size:15px;color:var(--dim);margin-top:6px}
+  .intro .ld{margin-top:26px;font-size:17px;font-weight:500;line-height:1.35;text-wrap:balance}
+  .intro .ab{margin-top:12px;font-size:14.5px;line-height:1.5;color:#c9c8c4;text-wrap:pretty}
+  .intro .hw{margin-top:12px;font-size:13.5px;line-height:1.45;color:var(--dim);text-wrap:balance}
+  .intro .s2{display:block;font-size:12.5px;color:var(--faint);margin-top:4px;font-weight:400}
+  .intro .tm{margin-top:26px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
   .fade{animation:f .3s ease}
   @keyframes f{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 </style>
@@ -127,6 +135,12 @@ const STR = {
         "Это зеркало, а не приговор: оно измеряет близость идей по упрощённым профилям, а не веру или принадлежность.",
         "It's a mirror, not a verdict: it measures closeness of ideas against simplified profiles, not faith or belonging."],
   again:["Otra vez","Ещё раз","Again"],
+  title:["¿Cuál es tu camino?","Какой твой путь?","Which path is yours?"],
+  lead:["Dieciséis situaciones de la vida diaria. Sin preguntas sobre fe.","Шестнадцать бытовых ситуаций. Ни одного вопроса о вере.","Sixteen everyday situations. Not a single question about faith."],
+  about:["Tus reacciones muestran a qué religión o filosofía está más cerca tu forma de ver el mundo: entre diecisiete, del budismo al estoicismo.","По вашим реакциям тест покажет, к какой религии или философии ближе ваш взгляд на мир: из семнадцати, от буддизма до стоицизма.","From your reactions, the test shows which religion or philosophy your outlook is closest to: out of seventeen, from Buddhism to Stoicism."],
+  how:["No hay respuestas correctas. Elige lo primero que sientas.","Правильных ответов нет. Выбирайте то, что откликнулось первым.","There are no right answers. Pick whatever comes first."],
+  time:["2 minutos","2 минуты","2 minutes"],
+  start:["Empezar","Начать","Start"],
   hint:["Lo primero que sientas","Первое, что откликнулось","Go with your first feeling"],
   main:["Idioma","Язык","Language"],
   sub:["Con subtítulo","С подписью","Small caption"],
@@ -296,6 +310,21 @@ let i = 0, ans = [], perm = [];
 function shuffle(a){ a = a.slice(); for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; }
 function reset(){ i = 0; ans = []; perm = Q.map(() => shuffle([0,1,2,3])); }
 
+let started = false;
+function showIntro(){
+  dots.innerHTML = ""; back.classList.remove("on");
+  const two = (k, cls) => `<div class="${cls} fade">${big(STR[k])}${L.sub ? `<span class="s2">${small(STR[k])}</span>` : ""}</div>`;
+  main.innerHTML = `
+    <div class="intro fade">
+      <div class="ttl">${big(STR.title)}</div>
+      ${L.sub ? `<div class="ttl2">${small(STR.title)}</div>` : ""}
+      ${two("lead","ld")}${two("about","ab")}${two("how","hw")}
+      <div class="tm">${Q.length} · ${big(STR.time)}</div>
+    </div>
+    <button class="again" id="go">${big(STR.start)}${L.sub ? `<small>${small(STR.start)}</small>` : ""}</button>`;
+  $("#go").onclick = () => { started = true; reset(); showQ(); };
+}
+
 function renderDots(){
   dots.innerHTML = Q.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join("");
   back.classList.toggle("on", i > 0 && i < Q.length);
@@ -387,9 +416,9 @@ function showResult(){
   $("#again").onclick = () => { reset(); showQ(); };
 }
 
-function rerender(){ i < Q.length ? showQ() : showResult(); }
+function rerender(){ !started ? showIntro() : i < Q.length ? showQ() : showResult(); }
 back.onclick = () => { if (i > 0) { i--; showQ(); } };
-reset(); renderLangUI(); showQ();
+reset(); renderLangUI(); showIntro();
 </script>
 </body>
 </html>
