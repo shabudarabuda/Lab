@@ -18,9 +18,10 @@ small{display:block;margin-top:4px;font-size:13px;color:#8a8a8a}
 <main>
 <h1>Lab</h1>
 <a href="kraska/"><span id="t">Краска</span><small id="s">гель-краска, которую льют пальцами</small></a>
+<a href="path/" style="margin-top:10px"><span id="t2">Какой твой путь?</span><small id="s2">к какому учению ты ближе</small></a>
 </main>
 <script>
-if(!/^ru|^uk|^be/i.test(navigator.language||'')){document.getElementById('t').textContent='Paint';document.getElementById('s').textContent='thick gel paint you pour with your fingers'}
+if(!/^ru|^uk|^be/i.test(navigator.language||'')){document.getElementById('t').textContent='Paint';document.getElementById('s').textContent='thick gel paint you pour with your fingers';document.getElementById('t2').textContent=/^es/i.test(navigator.language||'')?'¿Cuál es tu camino?':'Which path is yours?';document.getElementById('s2').textContent=/^es/i.test(navigator.language||'')?'a qué enseñanza estás más cerca':'which teaching you are closest to'}
 </script>
 </body>
 </html>
