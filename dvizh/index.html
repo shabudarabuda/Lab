@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Движ</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#cfcfcf;font:15px/1.5 system-ui,-apple-system,Roboto,sans-serif;text-align:center;pointer-events:none;transition:opacity .35s;padding:0 32px}
+#ov b{font-size:46px;font-weight:600;color:#fff;letter-spacing:.01em;line-height:1.1}
+#ov i{font-style:normal;color:#8a8a8a;margin-top:14px;max-width:300px}
+#ov u{text-decoration:none;color:#fff;margin-top:26px;font-size:14px;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+#back{position:fixed;left:16px;top:14px;color:#444;text-decoration:none;font:18px system-ui;z-index:2;padding:6px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ov"><b id="t1">Движ</b><i id="t2"></i><u id="t3"></u></div>
+<a id="back" href="../">←</a>
+<script>
+(()=>{
+const RU=/^(ru|uk|be)/i.test(navigator.language||'');
+const T=RU?{
+  name:'Движ',
+  hint:'Наклоняй телефон. Бейся шариком о линии — они толкают вперёд. Точно в центр — сильнее.',
+  go:'тап — полетели',
+  lost:'пропал в космосе',
+  again:'тап — заново',
+  best:'лучший',m:'м'
+}:{
+  name:'Dvizh',
+  hint:'Tilt the phone. Hit the lines with the ball — they push you forward. Dead centre pushes hardest.',
+  go:'tap to fly',
+  lost:'lost in space',
+  again:'tap to retry',
+  best:'best',m:'m'
+};
+
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const ov=document.getElementById('ov'),t1=document.getElementById('t1'),t2=document.getElementById('t2'),t3=document.getElementById('t3');
+let W=0,H=0,F=0;
+function resize(){
+  const d=Math.min(devicePixelRatio||1,3);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=Math.round(W*d);cv.height=Math.round(H*d);
+  g.setTransform(d,0,0,d,0,0);
+  F=Math.min(W,H)*0.95;
+}
+addEventListener('resize',resize);resize();
+
+// --- world constants
+const R=0.17;        // ball radius
+const LW=0.075;      // line thickness
+const D=3;           // ball distance in front of camera
+const SLOPE=0.07;    // forward and a little up
+const V0=9,VMIN=3.2,VMAX=34;
+const FAR=75;
+const BALL='#ff6a3d';
+
+let ball,cam,lines,parts,dust,nextZ,state='ready',lostT=0,hits=0;
+let best=0;try{best=+localStorage.getItem('dvizh_best')||0}catch(e){}
+
+function reset(){
+  ball={x:0,y:0,z:0,vx:0,vy:0,v:V0};
+  cam={x:0,y:0,z:-D,v:V0};
+  lines=[];parts=[];hits=0;
+  nextZ=7;
+  spawn(true);
+  dust=[];
+  for(let i=0;i<170;i++)dust.push(newDust(cam.z+Math.random()*FAR));
+}
+function newDust(z){return{x:cam.x+(Math.random()*2-1)*14,y:cam.y+(Math.random()*2-1)*20,z}}
+
+function spawn(first){
+  while(nextZ<cam.z+FAR){
+    const z=nextZ;
+    const ahead=z-ball.z;
+    const bx=ball.x+ball.vx*Math.min(0.5,ahead/Math.max(ball.v,1));
+    const x=first?0:bx+(Math.random()*2-1)*1.25;
+    const cy=ball.y+SLOPE*ahead+(Math.random()-.5)*1.1;
+    const len=1.1+Math.random()*1.9;
+    lines.push({x,z,y0:cy-len/2,y1:cy+len/2,hit:0,flash:0});
+    first=false;
+    const sp=Math.max(3,ball.v*0.42);
+    nextZ+=sp+Math.random()*sp*0.9;
+  }
+}
+
+// --- input: tilt (deviceorientation) with touch-drag fallback
+let tx=0,ty=0,baseBeta=null,hasTilt=false,lastBeta=0,lastGamma=0;
+addEventListener('deviceorientation',e=>{
+  if(e.beta==null)return;
+  hasTilt=true;lastBeta=e.beta;lastGamma=e.gamma||0;
+  if(baseBeta==null)baseBeta=e.beta;
+});
+let drag=null;
+cv.addEventListener('pointerdown',e=>{
+  if(state!=='play'){tap();return}
+  drag={x:e.clientX,y:e.clientY};
+});
+addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const k=Math.min(W,H)*0.22;
+  tx=clamp((e.clientX-drag.x)/k,-1.4,1.4);
+  ty=clamp(-(e.clientY-drag.y)/k,-1.4,1.4);
+});
+addEventListener('pointerup',()=>{drag=null;if(!hasTilt){tx=0;ty=0}});
+addEventListener('keydown',e=>{
+  if(state!=='play'&&(e.key===' '||e.key==='Enter'))tap();
+});
+const keys={};
+addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
+
+function readTilt(){
+  if(drag)return;
+  if(hasTilt){
+    tx=clamp(lastGamma/32,-1.5,1.5);
+    ty=clamp((baseBeta-lastBeta)/26,-1.5,1.5);
+  }else{
+    tx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
+    ty=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
+  }
+}
+
+// --- sound
+let ac=null;
+function ping(q,v){
+  if(!ac)return;
+  const t=ac.currentTime,o=ac.createOscillator(),o2=ac.createOscillator(),gn=ac.createGain();
+  const f=170*Math.pow(2,(1-q)*0.75+Math.min(v,VMAX)/VMAX*0.9);
+  o.type='sine';o.frequency.setValueAtTime(f,t);
+  o2.type='triangle';o2.frequency.setValueAtTime(f*2.01,t);
+  gn.gain.setValueAtTime(0.0001,t);
+  gn.gain.exponentialRampToValueAtTime(0.22*(1-q*0.5),t+0.006);
+  gn.gain.exponentialRampToValueAtTime(0.0001,t+0.5);
+  o.connect(gn);o2.connect(gn);gn.connect(ac.destination);
+  o.start(t);o2.start(t);o.stop(t+0.55);o2.stop(t+0.55);
+}
+
+async function tap(){
+  if(state==='lost'&&lostT<0.9)return;
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)
+      await DeviceOrientationEvent.requestPermission();
+  }catch(e){}
+  try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  baseBeta=hasTilt?lastBeta:null;  // calibrate: current pose = neutral
+  reset();state='play';ov.style.opacity=0;
+}
+
+function clamp(v,a,b){return v<a?a:v>b?b:v}
+
+// --- physics
+function step(dt){
+  if(state==='play'){
+    readTilt();
+    const A=11;
+    ball.vx+=A*tx*dt;ball.vy+=A*ty*dt;
+    const damp=Math.exp(-1.25*dt);ball.vx*=damp;ball.vy*=damp;
+    ball.v-=(0.75+0.032*ball.v)*dt;
+    const pz=ball.z;
+    ball.z+=ball.v*dt;ball.x+=ball.vx*dt;ball.y+=(ball.vy+SLOPE*ball.v)*dt;
+
+    for(const l of lines){
+      if(l.hit||l.z<=pz||l.z>ball.z)continue;
+      const dx=ball.x-l.x,lim=R+LW/2;
+      if(Math.abs(dx)<lim&&ball.y>l.y0-R*0.6&&ball.y<l.y1+R*0.6){
+        const q=Math.abs(dx)/lim;
+        const n=dx===0?(Math.random()<.5?-1:1):Math.sign(dx);
+        ball.v=Math.min(VMAX,ball.v+0.7+3.6*(1-0.7*q));
+        ball.vx=n*(0.7+3.4*q)+ball.vx*0.35;
+        // hitting near an end tips you off that end
+        const mid=(l.y0+l.y1)/2,half=(l.y1-l.y0)/2;
+        ball.vy+=clamp((ball.y-mid)/half,-1.3,1.3)*1.2;
+        l.hit=1;l.flash=1;l.q=q;hits++;
+        ping(q,ball.v);
+        for(let i=0;i<14;i++){
+          const a=Math.random()*Math.PI*2,s=0.6+Math.random()*2.2;
+          parts.push({x:l.x+n*LW/2,y:ball.y,z:l.z,vx:n*Math.abs(Math.cos(a))*s,vy:Math.sin(a)*s,vz:ball.v*(0.3+Math.random()*0.5),life:1});
+        }
+      }
+    }
+    cam.z=ball.z-D;cam.v=ball.v;
+    const k=1-Math.exp(-3.2*dt);
+    cam.x+=(ball.x-cam.x)*k;cam.y+=(ball.y-cam.y)*k;
+    if(ball.v<VMIN){state='lost';lostT=0;
+      try{if(ball.z>best){best=ball.z;localStorage.setItem('dvizh_best',Math.floor(best))}}catch(e){}
+    }
+  }else if(state==='lost'){
+    lostT+=dt;
+    cam.v*=Math.exp(-3.5*dt);cam.z+=cam.v*dt;
+    ball.v=Math.max(ball.v,2.4);
+    ball.z+=ball.v*dt;ball.x+=ball.vx*dt;ball.y+=(ball.vy-0.35)*dt;
+    if(lostT>0.9&&ov.style.opacity!=='1'){
+      t1.textContent=Math.floor(ball.z)+' '+T.m;
+      t2.textContent=T.lost+(best>0?' · '+T.best+' '+Math.floor(best)+' '+T.m:'');
+      t3.textContent=T.again;ov.style.opacity=1;
+    }
+  }else{ // ready: slow drift
+    ball.z+=4*dt;cam.z=ball.z-D;
+  }
+
+  for(const l of lines)if(l.flash>0)l.flash=Math.max(0,l.flash-dt*1.6);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.life-=dt*1.4}
+  parts=parts.filter(p=>p.life>0);
+  if(state!=='lost'){spawn(false)}
+  while(lines.length&&lines[0].z<cam.z+0.25)lines.shift();
+  for(let i=0;i<dust.length;i++){
+    const d=dust[i];
+    if(d.z<cam.z+0.3||Math.abs(d.x-cam.x)>16||Math.abs(d.y-cam.y)>22)dust[i]=newDust(cam.z+FAR*(0.6+Math.random()*0.4));
+  }
+}
+
+// --- render
+function P(x,y,z){
+  const dz=z-cam.z;if(dz<0.05)return null;
+  const s=F/dz;return[W/2+(x-cam.x)*s,H*0.5-(y-cam.y)*s,s,dz];
+}
+function drawLine(l){
+  const a=P(l.x,l.y1,l.z),b=P(l.x,l.y0,l.z);if(!a)return;
+  const dz=a[3];if(dz>FAR)return;
+  let al=Math.min(1,(FAR-dz)/28);
+  if(dz<D)al*=0.25+0.75*dz/D;
+  const w=Math.max(0.8,LW*a[2]*(1+l.flash*0.9));
+  if(l.flash>0){
+    g.globalAlpha=al*l.flash*0.25;g.fillStyle=BALL;
+    g.fillRect(a[0]-w*2.5,a[1],w*5,b[1]-a[1]);
+  }
+  g.globalAlpha=al;
+  g.fillStyle=l.hit?(l.flash>0.05?BALL:'#6d3a2c'):(dz<D?'#5a5a5a':'#ececec');
+  g.fillRect(a[0]-w/2,a[1],w,b[1]-a[1]);
+}
+function drawBall(){
+  const p=P(ball.x,ball.y,ball.z);if(!p)return;
+  let al=1;
+  if(state==='lost')al=Math.max(0,1-(p[3]-D)/40);
+  g.globalAlpha=al;g.fillStyle=BALL;
+  g.beginPath();g.arc(p[0],p[1],Math.max(0.6,R*p[2]),0,Math.PI*2);g.fill();
+}
+function render(){
+  g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  // dust as speed streaks
+  g.strokeStyle='#fff';g.lineCap='round';
+  const streak=Math.min(0.06,cam.v*0.004);
+  for(const d of dust){
+    const a=P(d.x,d.y,d.z);if(!a)continue;
+    const b=P(d.x,d.y,d.z+cam.v*streak+0.05)||a;
+    g.globalAlpha=Math.min(0.55,(FAR-a[3])/FAR*0.6);
+    g.lineWidth=Math.max(0.6,0.012*a[2]);
+    g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();
+  }
+  // far → near, ball inserted at its depth
+  let ballDrawn=false;
+  for(let i=lines.length-1;i>=0;i--){
+    const l=lines[i];
+    if(!ballDrawn&&l.z<ball.z){drawBall();ballDrawn=true}
+    drawLine(l);
+  }
+  if(!ballDrawn)drawBall();
+  g.fillStyle=BALL;
+  for(const p of parts){
+    const a=P(p.x,p.y,p.z);if(!a)continue;
+    g.globalAlpha=p.life*0.9;
+    const s=Math.max(0.8,0.03*a[2]);g.fillRect(a[0]-s/2,a[1]-s/2,s,s);
+  }
+  // HUD
+  if(state==='play'){
+    g.globalAlpha=0.55;g.fillStyle='#fff';
+    g.font='500 14px system-ui,sans-serif';g.textAlign='center';
+    g.fillText(Math.floor(ball.z)+' '+T.m,W/2,34);
+    const f=clamp((ball.v-VMIN)/(VMAX-VMIN),0,1);
+    const danger=ball.v<VMIN+2.5;
+    g.globalAlpha=danger?0.6+0.4*Math.sin(performance.now()/90):0.35;
+    g.fillStyle=danger?BALL:'#fff';
+    const bw=W*0.5;g.fillRect(W/2-bw/2,H-28,bw*Math.max(f,0.02),2);
+    g.globalAlpha=0.12;g.fillStyle='#fff';g.fillRect(W/2-bw/2+bw*f,H-28,bw*(1-f),2);
+  }
+  g.globalAlpha=1;
+}
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  step(dt);render();requestAnimationFrame(loop);
+}
+t1.textContent=T.name;t2.textContent=T.hint;t3.textContent=T.go;
+reset();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
