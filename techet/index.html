@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<title>Течёт</title>
+<style>
+html,body{margin:0;height:100%;background:#141414;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#re{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);width:52px;height:52px;border-radius:50%;border:0;background:#222;display:flex;align-items:center;justify-content:center;padding:0}
+#re:active{background:#2e2e2e}
+#re svg{width:24px;height:24px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="re" aria-label="налить"><svg viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
+<svg width="0" height="0" style="position:absolute"><filter id="goo" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur id="gb" stdDeviation="5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>
+<script>
+//SIM-START
+const SIM=(()=>{
+  // units: interaction radius h = 1, one substep = 1 time unit
+  const REST=2.2,K=0.05,KN=0.15,SIG=0.1,BETA=0.1,VMAX=0.42,R=0.22;
+  const CW=14,CH=17,WT=0.45;             // container inner width/height, wall thickness
+  const CAP=1600;
+  const px=new Float32Array(CAP),py=new Float32Array(CAP),vx=new Float32Array(CAP),vy=new Float32Array(CAP);
+  const qx=new Float32Array(CAP),qy=new Float32Array(CAP),rho=new Float32Array(CAP),rhoN=new Float32Array(CAP);
+  const TB=4096,head=new Int32Array(TB),next=new Int32Array(CAP);
+  let n=0;const g={x:0,y:1},view={x0:-20,y0:-30,x1:34,y1:30};
+  const G=0.0075;
+  const walls=[[-WT,-0.0,0,CH+WT],[CW,0,CW+WT,CH+WT],[-WT,CH,CW+WT,CH+WT]];
+  const hash=(cx,cy)=>((cx*73856093)^(cy*19349663))&(TB-1);
+  function fill(count){
+    n=0;const d=0.5,cols=Math.floor((CW-0.4)/d);
+    for(let k=0;k<count&&n<CAP;k++){const c=k%cols,r=(k/cols)|0;
+      px[n]=0.2+d*0.5+c*d+(r&1?d*0.25:0)+Math.random()*0.02;py[n]=CH-0.25-r*d*0.9;vx[n]=0;vy[n]=0;n++}
+  }
+  function grid(){
+    head.fill(-1);
+    for(let i=0;i<n;i++){const hk=hash(Math.floor(px[i]),Math.floor(py[i]));next[i]=head[hk];head[hk]=i}
+  }
+  function collide(i){
+    for(const w of walls){const x0=w[0]-R,y0=w[1]-R,x1=w[2]+R,y1=w[3]+R,x=px[i],y=py[i];
+      if(x>x0&&x<x1&&y>y0&&y<y1){const ax=qx[i],ay=qy[i];  // push back to the side it came from
+        if(ax<=x0)px[i]=x0;else if(ax>=x1)px[i]=x1;else if(ay<=y0)py[i]=y0;else if(ay>=y1)py[i]=y1;
+        else{const l=x-x0,r=x1-x,t=y-y0,b=y1-y,m=Math.min(l,r,t,b);
+          if(m===l)px[i]=x0;else if(m===r)px[i]=x1;else if(m===t)py[i]=y0;else py[i]=y1}}}
+  }
+  const NB=new Int32Array(64),NQ=new Float32Array(64);
+  function gather(i){ // neighbours of i within h, current positions
+    let m=0;const cx=Math.floor(px[i]),cy=Math.floor(py[i]);
+    for(let ax=-1;ax<=1;ax++)for(let ay=-1;ay<=1;ay++){let j=head[hash(cx+ax,cy+ay)];
+      while(j>=0){if(j!==i){const dx=px[j]-px[i],dy=py[j]-py[i],r2=dx*dx+dy*dy;
+          if(r2<1&&r2>1e-9&&m<64){let dup=false;for(let k=0;k<m;k++)if(NB[k]===j){dup=true;break}
+            if(!dup){NB[m]=j;NQ[m]=1-Math.sqrt(r2);m++}}}
+        j=next[j]}}
+    return m;
+  }
+  let flip=false;
+  function step(){
+    const gx=g.x*G,gy=g.y*G;
+    for(let i=0;i<n;i++){vx[i]+=gx;vy[i]+=gy}
+    // viscosity
+    grid();
+    for(let i=0;i<n;i++){const m=gather(i);
+      for(let k=0;k<m;k++){const j=NB[k];if(j<i)continue;const q=NQ[k];
+        let dx=px[j]-px[i],dy=py[j]-py[i];const r=1-q;dx/=r;dy/=r;
+        const u=(vx[i]-vx[j])*dx+(vy[i]-vy[j])*dy;
+        if(u>0){const I=q*(SIG*u+BETA*u*u)*0.5;vx[i]-=dx*I;vy[i]-=dy*I;vx[j]+=dx*I;vy[j]+=dy*I}}}
+    for(let i=0;i<n;i++){const s=Math.hypot(vx[i],vy[i]);if(s>VMAX){vx[i]*=VMAX/s;vy[i]*=VMAX/s}
+      qx[i]=px[i];qy[i]=py[i];px[i]+=vx[i];py[i]+=vy[i]}
+    // double density relaxation (sequential)
+    grid();flip=!flip;
+    for(let ii=0;ii<n;ii++){const i=flip?ii:n-1-ii;const m=gather(i);let d=0,dn=0;
+      for(let k=0;k<m;k++){const q=NQ[k],q2=q*q;d+=q2;dn+=q2*q}
+      const P=K*(d-REST),PN=KN*dn;let ax=0,ay=0;
+      for(let k=0;k<m;k++){const j=NB[k],q=NQ[k];let dx=px[j]-px[i],dy=py[j]-py[i];const r=1-q;dx/=r;dy/=r;
+        const D=(P*q+PN*q*q)*0.5;px[j]+=dx*D;py[j]+=dy*D;ax-=dx*D;ay-=dy*D}
+      px[i]+=ax;py[i]+=ay}
+    for(let i=0;i<n;i++){let dx=px[i]-qx[i],dy=py[i]-qy[i];const d=Math.hypot(dx,dy);
+      if(d>VMAX){dx*=VMAX/d;dy*=VMAX/d;px[i]=qx[i]+dx;py[i]=qy[i]+dy}
+      collide(i);vx[i]=px[i]-qx[i];vy[i]=py[i]-qy[i]}
+    for(let i=0;i<n;i++){if(px[i]<view.x0||px[i]>view.x1||py[i]<view.y0||py[i]>view.y1){n--;
+      px[i]=px[n];py[i]=py[n];vx[i]=vx[n];vy[i]=vy[n];i--}}
+  }
+  return {fill,step,g,view,px,py,get n(){return n},CW,CH,WT};
+})();
+//SIM-END
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const lq=document.createElement('canvas'),lc=lq.getContext('2d'),lq2=document.createElement('canvas'),lc2=lq2.getContext('2d');
+const LS=0.5;  // liquid layer resolution
+let W,H,DPR,S,OX,OY,useGoo=true;
+function layout(){
+  DPR=Math.min(devicePixelRatio||1,2.5);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR|0;cv.height=H*DPR|0;lq.width=lq2.width=W*DPR*LS|0;lq.height=lq2.height=H*DPR*LS|0;
+  const {CW,CH,WT}=SIM;
+  S=Math.min(W*0.8/(CW+2*WT),H*0.66/(CH+WT));
+  OX=(W-CW*S)/2;OY=H*0.82-CH*S;
+  if(OY<H*0.1)OY=H*0.1;
+  SIM.view.x0=-OX/S-2;SIM.view.x1=(W-OX)/S+2;SIM.view.y0=-OY/S-2;SIM.view.y1=(H-OY)/S+2;
+  document.getElementById('gb').setAttribute('stdDeviation',(S*DPR*LS*0.28).toFixed(2));
+}
+addEventListener('resize',layout);layout();
+SIM.fill(640);
+
+// ---------- tilt ----------
+let sensor=false,tx=0,ty=1;
+addEventListener('devicemotion',e=>{const a=e.accelerationIncludingGravity;if(!a||a.x==null||a.y==null)return;sensor=true;
+  const fx=-a.x/9.81,fy=a.y/9.81,q=(((screen.orientation&&screen.orientation.angle)||window.orientation||0)%360+360)%360;
+  let x=fx,y=fy;if(q===90){x=fy;y=-fx}else if(q===180){x=-fx;y=-fy}else if(q===270){x=-fy;y=fx}
+  const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}tx=x;ty=y});
+let asked=false;
+function ask(){if(asked)return;asked=true;try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')DeviceMotionEvent.requestPermission().catch(()=>{})}catch(e){}}
+// no sensor (desktop): drag to tilt — gravity points from screen centre to the finger
+let drag=false;
+cv.addEventListener('pointerdown',e=>{ask();drag=true;aim(e)});
+addEventListener('pointermove',e=>{if(drag)aim(e)});
+addEventListener('pointerup',()=>drag=false);
+function aim(e){if(sensor)return;const dx=e.clientX-W/2,dy=e.clientY-H*0.45,l=Math.hypot(dx,dy)||1;tx=dx/l;ty=dy/l}
+document.getElementById('re').addEventListener('click',()=>{ask();SIM.fill(640)});
+
+// ---------- draw ----------
+const LIQ='#3f86ff',WALL='#e6e6e6';
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
+  const n=SIM.n,px=SIM.px,py=SIM.py,k=DPR*LS;
+  lc.setTransform(1,0,0,1,0,0);lc.clearRect(0,0,lq.width,lq.height);
+  lc.fillStyle=LIQ;lc.beginPath();
+  const r=S*k*(useGoo?0.42:0.5);
+  for(let i=0;i<n;i++){const x=(OX+px[i]*S)*k,y=(OY+py[i]*S)*k;lc.moveTo(x+r,y);lc.arc(x,y,r,0,6.2832)}
+  lc.fill();
+  if(useGoo){lc2.clearRect(0,0,lq2.width,lq2.height);lc2.filter='url(#goo)';lc2.drawImage(lq,0,0);lc2.filter='none';ctx.drawImage(lq2,0,0,W,H)}
+  else ctx.drawImage(lq,0,0,W,H);
+  const {CW,CH,WT}=SIM;ctx.fillStyle=WALL;
+  ctx.fillRect(OX-WT*S,OY,WT*S,(CH+WT)*S);ctx.fillRect(OX+CW*S,OY,WT*S,(CH+WT)*S);ctx.fillRect(OX-WT*S,OY+CH*S,(CW+2*WT)*S,WT*S);
+}
+if(typeof ctx.filter!=='string')useGoo=false;
+let last=performance.now(),acc=0,slow=16;
+function frame(t){
+  const dt=Math.min(50,t-last);last=t;acc+=dt;
+  slow=slow*0.97+dt*0.03;if(useGoo&&t>3000&&slow>24)useGoo=false;  // weak device: plain circles
+  SIM.g.x+=(tx-SIM.g.x)*0.35;SIM.g.y+=(ty-SIM.g.y)*0.35;
+  let k=0;while(acc>=8&&k<4){SIM.step();acc-=8;k++}if(k===4)acc=0;
+  draw();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
