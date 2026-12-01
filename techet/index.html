@@ -11,21 +11,27 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #clr{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;border:0;background:rgba(34,34,34,.75);display:flex;align-items:center;justify-content:center;padding:0}
 #clr:active{background:#2e2e2e}
 #clr svg{width:20px;height:20px}
+#pal{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;gap:12px}
+#pal b{width:30px;height:30px;border-radius:50%;display:block;box-shadow:0 0 0 0 #141414,0 0 0 0 #ddd;transition:box-shadow .15s}
+#pal b.on{box-shadow:0 0 0 3px #141414,0 0 0 5px #ddd}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="pal"></div>
 <button id="clr" aria-label="убрать точки"><svg viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <svg width="0" height="0" style="position:absolute"><filter id="goo" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur id="gb" stdDeviation="5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>
 <script>
 //SIM-START
 const SIM=(()=>{
   // units: interaction radius h = 1, one substep = 1 time unit; y points down
-  const REST=2.2,K=0.05,KN=0.15,SIG=0.08,BETA=0.08,VMAX=0.5,R=0.22,XS=0.08;
-  const E=0.12,FR=0.96;                  // bounce off dots, tangential slip
+  const REST=2.2,K=0.05,KN=0.15,SIG=0.08,BETA=0.08,VMAX=0.36,R=0.22,XS=0.08;
+  const E=0.12,FR=0.96,BAND=0.6,ADH=0.02;                  // bounce off dots, tangential slip
   const G=0.0075,CAP=1400;
   const px=new Float32Array(CAP),py=new Float32Array(CAP),vx=new Float32Array(CAP),vy=new Float32Array(CAP);
   const qx=new Float32Array(CAP),qy=new Float32Array(CAP);
+  const cr=new Float32Array(CAP),cg=new Float32Array(CAP),cb=new Float32Array(CAP);  // colour per drop, 0..1
+  const BASE=[0.93,0.95,0.97],DYE=0.5,CD=0.02;   // stream colour, dye per contact step, colour diffusion
   const TB=4096,head=new Int32Array(TB),next=new Int32Array(CAP);
   let n=0;const view={x1:22,y1:40},src={x:11,w:2.6,v:0.18},dots=[];
   let fed=0;
@@ -33,7 +39,7 @@ const SIM=(()=>{
   function emit(){
     fed+=src.v;if(fed<0.42)return;fed-=0.42;
     const k=Math.max(2,Math.round(src.w/0.42));
-    for(let a=0;a<k&&n<CAP;a++){px[n]=src.x-src.w/2+(a+0.5)*src.w/k+(Math.random()-0.5)*0.04;py[n]=-0.3;vx[n]=0;vy[n]=src.v;n++}
+    for(let a=0;a<k&&n<CAP;a++){px[n]=src.x-src.w/2+(a+0.5)*src.w/k+(Math.random()-0.5)*0.04;py[n]=-0.3;vx[n]=0;vy[n]=src.v;cr[n]=BASE[0];cg[n]=BASE[1];cb[n]=BASE[2];n++}
   }
   function grid(){head.fill(-1);for(let i=0;i<n;i++){const hk=hash(Math.floor(px[i]),Math.floor(py[i]));next[i]=head[hk];head[hk]=i}}
   const NB=new Int32Array(64),NQ=new Float32Array(64);
@@ -56,7 +62,8 @@ const SIM=(()=>{
         let dx=px[j]-px[i],dy=py[j]-py[i];const r=1-q;dx/=r;dy/=r;
         const u=(vx[i]-vx[j])*dx+(vy[i]-vy[j])*dy;
         if(u>0){const I=q*(SIG*u+BETA*u*u)*0.5;vx[i]-=dx*I;vy[i]-=dy*I;vx[j]+=dx*I;vy[j]+=dy*I}
-        const c=q*XS*0.5,ex=(vx[j]-vx[i])*c,ey=(vy[j]-vy[i])*c;vx[i]+=ex;vy[i]+=ey;vx[j]-=ex;vy[j]-=ey}}
+        const c=q*XS*0.5,ex=(vx[j]-vx[i])*c,ey=(vy[j]-vy[i])*c;vx[i]+=ex;vy[i]+=ey;vx[j]-=ex;vy[j]-=ey
+        const f=q*CD,er=(cr[j]-cr[i])*f,eg=(cg[j]-cg[i])*f,eb=(cb[j]-cb[i])*f;cr[i]+=er;cg[i]+=eg;cb[i]+=eb;cr[j]-=er;cg[j]-=eg;cb[j]-=eb}}
     for(let i=0;i<n;i++){const s=Math.hypot(vx[i],vy[i]);if(s>VMAX){vx[i]*=VMAX/s;vy[i]*=VMAX/s}
       qx[i]=px[i];qy[i]=py[i];px[i]+=vx[i];py[i]+=vy[i]}
     grid();flip=!flip;
@@ -69,14 +76,17 @@ const SIM=(()=>{
     for(let i=0;i<n;i++){let dx=px[i]-qx[i],dy=py[i]-qy[i];const d=Math.hypot(dx,dy);
       if(d>VMAX){dx*=VMAX/d;dy*=VMAX/d;px[i]=qx[i]+dx;py[i]=qy[i]+dy}
       let ux=dx,uy=dy;
-      for(const o of dots){const ex=px[i]-o.x,ey=py[i]-o.y,rr=o.r+R,e2=ex*ex+ey*ey;
+      for(const o of dots){const ex=px[i]-o.x,ey=py[i]-o.y,rr=o.r+R,e2=ex*ex+ey*ey,rb=rr+BAND;
+        if(e2<rb*rb&&e2>=rr*rr){const e=Math.sqrt(e2),t=1-(e-rr)/BAND,nx=ex/e,ny=ey/e;  // thin film clings to the dot
+          ux-=nx*ADH*t;uy-=ny*ADH*t;const a=DYE*0.5*t;cr[i]+=(o.c[0]-cr[i])*a;cg[i]+=(o.c[1]-cg[i])*a;cb[i]+=(o.c[2]-cb[i])*a}
         if(e2<rr*rr){const e=Math.sqrt(e2)||1e-6,nx=ex/e,ny=ey/e;px[i]=o.x+nx*rr;py[i]=o.y+ny*rr;
+          cr[i]+=(o.c[0]-cr[i])*DYE;cg[i]+=(o.c[1]-cg[i])*DYE;cb[i]+=(o.c[2]-cb[i])*DYE;
           const vn=ux*nx+uy*ny;if(vn<0){let tx=ux-vn*nx,ty=uy-vn*ny;tx*=FR;ty*=FR;ux=tx-E*vn*nx;uy=ty-E*vn*ny}}}
       if(px[i]<R){px[i]=R;if(ux<0)ux=-ux*E}else if(px[i]>view.x1-R){px[i]=view.x1-R;if(ux>0)ux=-ux*E}
       vx[i]=ux;vy[i]=uy}
-    for(let i=0;i<n;i++){if(py[i]>view.y1+1||py[i]<-30){n--;px[i]=px[n];py[i]=py[n];vx[i]=vx[n];vy[i]=vy[n];i--}}
+    for(let i=0;i<n;i++){if(py[i]>view.y1+1||py[i]<-30){n--;px[i]=px[n];py[i]=py[n];vx[i]=vx[n];vy[i]=vy[n];cr[i]=cr[n];cg[i]=cg[n];cb[i]=cb[n];i--}}
   }
-  return {step,view,src,dots,px,py,get n(){return n},clear(){n=0}};
+  return {step,view,src,dots,px,py,cr,cg,cb,get n(){return n},clear(){n=0}};
 })();
 //SIM-END
 
@@ -95,15 +105,22 @@ function layout(){
 addEventListener('resize',layout);
 
 // ---------- dots: tap empty = new dot, tap a dot = remove, drag = move ----------
-function saveDots(){try{localStorage.setItem('techet-dots',JSON.stringify(SIM.dots.map(d=>[+d.fx.toFixed(4),+d.fy.toFixed(4)])))}catch(e){}}
-function loadDots(){try{const a=JSON.parse(localStorage.getItem('techet-dots')||'[]');for(const [fx,fy] of a)SIM.dots.push({fx,fy,x:0,y:0,r:DOT})}catch(e){}}
+const PAL=['#ff3d6e','#ffb21e','#27d38c','#2f7bff','#a45cff'];
+const rgb=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255];
+let ci=0;try{ci=+localStorage.getItem('techet-ci')||0}catch(e){}
+const palEl=document.getElementById('pal');
+PAL.forEach((h,i)=>{const b=document.createElement('b');b.style.background=h;b.onclick=()=>{ci=i;try{localStorage.setItem('techet-ci',i)}catch(e){}paintPal()};palEl.appendChild(b)});
+function paintPal(){[...palEl.children].forEach((b,i)=>b.classList.toggle('on',i===ci))}paintPal();
+const mkDot=(fx,fy,k)=>({fx,fy,x:0,y:0,r:DOT,k,c:rgb(PAL[k]),h:PAL[k]});
+function saveDots(){try{localStorage.setItem('techet-dots',JSON.stringify(SIM.dots.map(d=>[+d.fx.toFixed(4),+d.fy.toFixed(4),d.k])))}catch(e){}}
+function loadDots(){try{const a=JSON.parse(localStorage.getItem('techet-dots')||'[]');for(const [fx,fy,k] of a)SIM.dots.push(mkDot(fx,fy,(k|0)%PAL.length))}catch(e){}}
 loadDots();layout();
 const touches=new Map();
 cv.addEventListener('pointerdown',e=>{
   const x=e.clientX/S,y=e.clientY/S;let hit=null,best=1e9;
   for(const d of SIM.dots){const r=Math.hypot(d.x-x,d.y-y);if(r<d.r*1.6&&r<best){best=r;hit=d}}
   if(hit)touches.set(e.pointerId,{d:hit,ox:hit.x-x,oy:hit.y-y,sx:e.clientX,sy:e.clientY,moved:false,fresh:false});
-  else{const d={x,y,fx:x*S/W,fy:y*S/H,r:DOT};SIM.dots.push(d);touches.set(e.pointerId,{d,ox:0,oy:0,sx:e.clientX,sy:e.clientY,moved:false,fresh:true});saveDots()}
+  else{const d=mkDot(x*S/W,y*S/H,ci);d.x=x;d.y=y;SIM.dots.push(d);touches.set(e.pointerId,{d,ox:0,oy:0,sx:e.clientX,sy:e.clientY,moved:false,fresh:true});saveDots()}
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
 });
 cv.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t)return;
@@ -116,24 +133,18 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 document.getElementById('clr').addEventListener('click',()=>{SIM.dots.length=0;saveDots()});
 
 // ---------- draw ----------
-const DOTC='#e6e6e6';
 function draw(){
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
   const n=SIM.n,px=SIM.px,py=SIM.py,k=DPR*LS;
   lc.setTransform(1,0,0,1,0,0);lc.clearRect(0,0,lq.width,lq.height);
-  lc.fillStyle='#3f86ff';lc.beginPath();
-  const r=S*k*(useGoo?0.42:0.5);
-  for(let i=0;i<n;i++){const x=px[i]*S*k,y=py[i]*S*k;lc.moveTo(x+r,y);lc.arc(x,y,r,0,6.2832)}
-  lc.fill();
+  const r=S*k*(useGoo?0.45:0.5),cr=SIM.cr,cg=SIM.cg,cb=SIM.cb;
+  for(let i=0;i<n;i++){const x=px[i]*S*k,y=py[i]*S*k;
+    lc.fillStyle='rgb('+(cr[i]*255|0)+','+(cg[i]*255|0)+','+(cb[i]*255|0)+')';lc.beginPath();lc.arc(x,y,r,0,6.2832);lc.fill()}
   if(useGoo){
     lc2.clearRect(0,0,lq2.width,lq2.height);lc2.filter='url(#goo)';lc2.drawImage(lq,0,0);lc2.filter='none';
-    const gr=lc2.createLinearGradient(0,0,0,lq2.height);gr.addColorStop(0,'#5d9bff');gr.addColorStop(1,'#2f6ae0');
-    lc2.globalCompositeOperation='source-atop';lc2.fillStyle=gr;lc2.fillRect(0,0,lq2.width,lq2.height);lc2.globalCompositeOperation='source-over';
     ctx.drawImage(lq2,0,0,W,H);
   }else ctx.drawImage(lq,0,0,W,H);
-  ctx.fillStyle=DOTC;ctx.beginPath();
-  for(const d of SIM.dots){ctx.moveTo(d.x*S+d.r*S,d.y*S);ctx.arc(d.x*S,d.y*S,d.r*S,0,6.2832)}
-  ctx.fill();
+  for(const d of SIM.dots){ctx.fillStyle=d.h;ctx.beginPath();ctx.arc(d.x*S,d.y*S,d.r*S,0,6.2832);ctx.fill()}
 }
 if(typeof ctx.filter!=='string')useGoo=false;
 let last=performance.now(),acc=0,slow=16;
