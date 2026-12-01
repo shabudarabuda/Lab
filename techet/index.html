@@ -11,21 +11,17 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #clr{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;border:0;background:rgba(34,34,34,.75);display:flex;align-items:center;justify-content:center;padding:0}
 #clr:active{background:#2e2e2e}
 #clr svg{width:20px;height:20px}
-#pal{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;gap:12px}
-#pal b{width:30px;height:30px;border-radius:50%;display:block;box-shadow:0 0 0 0 #141414,0 0 0 0 #ddd;transition:box-shadow .15s}
-#pal b.on{box-shadow:0 0 0 3px #141414,0 0 0 5px #ddd}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="pal"></div>
 <button id="clr" aria-label="убрать точки"><svg viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <svg width="0" height="0" style="position:absolute"><filter id="goo" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur id="gb" stdDeviation="5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>
 <script>
 //SIM-START
 const SIM=(()=>{
   // units: interaction radius h = 1, one substep = 1 time unit; y points down
-  const REST=2.2,K=0.05,KN=0.15,SIG=0.08,BETA=0.08,VMAX=0.36,R=0.22,XS=0.08;
+  const REST=2.2,K=0.05,KN=0.15,SIG=0.3,BETA=0.3,VMAX=0.36,R=0.22,XS=0.25;
   const E=0.12,FR=0.96,BAND=0.6,ADH=0.02;                  // bounce off dots, tangential slip
   const G=0.0075,CAP=1400;
   const px=new Float32Array(CAP),py=new Float32Array(CAP),vx=new Float32Array(CAP),vy=new Float32Array(CAP);
@@ -33,7 +29,7 @@ const SIM=(()=>{
   const cr=new Float32Array(CAP),cg=new Float32Array(CAP),cb=new Float32Array(CAP);  // colour per drop, 0..1
   const BASE=[0.93,0.95,0.97],DYE=0.5,CD=0.02;   // stream colour, dye per contact step, colour diffusion
   const TB=4096,head=new Int32Array(TB),next=new Int32Array(CAP);
-  let n=0;const view={x1:22,y1:40},src={x:11,w:2.6,v:0.18},dots=[];
+  let n=0;const view={x1:22,y1:40},src={x:11,w:2.6,v:0.18},obs=[];  // obstacles: capsules {ax,ay,bx,by,r,ca,cb}; a dot is a capsule with a=b
   let fed=0;
   const hash=(cx,cy)=>((cx*73856093)^(cy*19349663))&(TB-1);
   function emit(){
@@ -76,83 +72,138 @@ const SIM=(()=>{
     for(let i=0;i<n;i++){let dx=px[i]-qx[i],dy=py[i]-qy[i];const d=Math.hypot(dx,dy);
       if(d>VMAX){dx*=VMAX/d;dy*=VMAX/d;px[i]=qx[i]+dx;py[i]=qy[i]+dy}
       let ux=dx,uy=dy;
-      for(const o of dots){const ex=px[i]-o.x,ey=py[i]-o.y,rr=o.r+R,e2=ex*ex+ey*ey,rb=rr+BAND;
-        if(e2<rb*rb&&e2>=rr*rr){const e=Math.sqrt(e2),t=1-(e-rr)/BAND,nx=ex/e,ny=ey/e;  // thin film clings to the dot
-          ux-=nx*ADH*t;uy-=ny*ADH*t;const a=DYE*0.5*t;cr[i]+=(o.c[0]-cr[i])*a;cg[i]+=(o.c[1]-cg[i])*a;cb[i]+=(o.c[2]-cb[i])*a}
-        if(e2<rr*rr){const e=Math.sqrt(e2)||1e-6,nx=ex/e,ny=ey/e;px[i]=o.x+nx*rr;py[i]=o.y+ny*rr;
-          cr[i]+=(o.c[0]-cr[i])*DYE;cg[i]+=(o.c[1]-cg[i])*DYE;cb[i]+=(o.c[2]-cb[i])*DYE;
+      for(const o of obs){const sx=o.bx-o.ax,sy=o.by-o.ay,L2=sx*sx+sy*sy;
+        let t=L2>1e-9?((px[i]-o.ax)*sx+(py[i]-o.ay)*sy)/L2:0;t=t<0?0:t>1?1:t;
+        const ox=o.ax+sx*t,oy=o.ay+sy*t,ex=px[i]-ox,ey=py[i]-oy,rr=o.r+R,e2=ex*ex+ey*ey,rb=rr+BAND;
+        if(e2>=rb*rb)continue;
+        const c0=o.ca[0]+(o.cb[0]-o.ca[0])*t,c1=o.ca[1]+(o.cb[1]-o.ca[1])*t,c2=o.ca[2]+(o.cb[2]-o.ca[2])*t;
+        if(e2<rb*rb&&e2>=rr*rr){const e=Math.sqrt(e2),w=1-(e-rr)/BAND,nx=ex/e,ny=ey/e;  // thin film clings to the dot
+          ux-=nx*ADH*w;uy-=ny*ADH*w;const a=DYE*0.5*w;cr[i]+=(c0-cr[i])*a;cg[i]+=(c1-cg[i])*a;cb[i]+=(c2-cb[i])*a}
+        if(e2<rr*rr){const e=Math.sqrt(e2)||1e-6,nx=ex/e,ny=ey/e;px[i]=ox+nx*rr;py[i]=oy+ny*rr;
+          cr[i]+=(c0-cr[i])*DYE;cg[i]+=(c1-cg[i])*DYE;cb[i]+=(c2-cb[i])*DYE;
           const vn=ux*nx+uy*ny;if(vn<0){let tx=ux-vn*nx,ty=uy-vn*ny;tx*=FR;ty*=FR;ux=tx-E*vn*nx;uy=ty-E*vn*ny}}}
       if(px[i]<R){px[i]=R;if(ux<0)ux=-ux*E}else if(px[i]>view.x1-R){px[i]=view.x1-R;if(ux>0)ux=-ux*E}
       vx[i]=ux;vy[i]=uy}
     for(let i=0;i<n;i++){if(py[i]>view.y1+1||py[i]<-30){n--;px[i]=px[n];py[i]=py[n];vx[i]=vx[n];vy[i]=vy[n];cr[i]=cr[n];cg[i]=cg[n];cb[i]=cb[n];i--}}
   }
-  return {step,view,src,dots,px,py,cr,cg,cb,get n(){return n},clear(){n=0}};
+  return {step,view,src,obs,px,py,cr,cg,cb,get n(){return n},clear(){n=0}};
 })();
 //SIM-END
 
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const lq=document.createElement('canvas'),lc=lq.getContext('2d'),lq2=document.createElement('canvas'),lc2=lq2.getContext('2d');
-const LS=0.4,STEP=6,UW=22,DOT=1.35;  // liquid layer res, ms per substep, screen width in sim units, dot radius
+const LS=0.45,STEP=6,UW=22,DOT=1.35;  // liquid layer res, ms per substep, screen width in sim units, dot radius
+const LINK=2*DOT*1.08,SNAP=2*DOT+1.1;  // dots closer than LINK form one line; within SNAP a dragged dot sticks
+const HOLD0=280,HOLD=520;              // long press: shrink starts, then takes HOLD ms to vanish
 let W,H,DPR,S,useGoo=true;
 function layout(){
   DPR=Math.min(devicePixelRatio||1,2.5);W=innerWidth;H=innerHeight;
   cv.width=W*DPR|0;cv.height=H*DPR|0;lq.width=lq2.width=W*DPR*LS|0;lq.height=lq2.height=H*DPR*LS|0;
   S=Math.min(W,560)/UW;
   SIM.view.x1=W/S;SIM.view.y1=H/S;SIM.src.x=W/S/2;
-  for(const d of SIM.dots){d.x=d.fx*W/S;d.y=d.fy*H/S}
-  document.getElementById('gb').setAttribute('stdDeviation',(S*DPR*LS*0.28).toFixed(2));
+  for(const d of dots){d.x=d.fx*W/S;d.y=d.fy*H/S}
+  document.getElementById('gb').setAttribute('stdDeviation',(S*DPR*LS*0.36).toFixed(2));
 }
 addEventListener('resize',layout);
 
-// ---------- dots: tap empty = new dot, tap a dot = remove, drag = move ----------
-const PAL=['#ff3d6e','#ffb21e','#27d38c','#2f7bff','#a45cff'];
+// ---------- dots ----------
+const PAL=['#ff3d6e','#ff7a1a','#ffd21e','#27d38c','#1ec8e6','#2f6bff','#9b5cff','#f4f4f4'];
+const OLD=['#ff3d6e','#ffb21e','#27d38c','#2f7bff','#a45cff'];
 const rgb=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255];
-let ci=0;try{ci=+localStorage.getItem('techet-ci')||0}catch(e){}
-const palEl=document.getElementById('pal');
-PAL.forEach((h,i)=>{const b=document.createElement('b');b.style.background=h;b.onclick=()=>{ci=i;try{localStorage.setItem('techet-ci',i)}catch(e){}paintPal()};palEl.appendChild(b)});
-function paintPal(){[...palEl.children].forEach((b,i)=>b.classList.toggle('on',i===ci))}paintPal();
-const mkDot=(fx,fy,k)=>({fx,fy,x:0,y:0,r:DOT,k,c:rgb(PAL[k]),h:PAL[k]});
-function saveDots(){try{localStorage.setItem('techet-dots',JSON.stringify(SIM.dots.map(d=>[+d.fx.toFixed(4),+d.fy.toFixed(4),d.k])))}catch(e){}}
-function loadDots(){try{const a=JSON.parse(localStorage.getItem('techet-dots')||'[]');for(const [fx,fy,k] of a)SIM.dots.push(mkDot(fx,fy,(k|0)%PAL.length))}catch(e){}}
+let last=PAL[0];try{const v=localStorage.getItem('techet-col');if(v&&/^#[0-9a-f]{6}$/i.test(v))last=v}catch(e){}
+const dots=[];
+const mkDot=(fx,fy,h)=>({fx,fy,x:0,y:0,r:DOT,h,c:rgb(h),s:1});
+function setCol(d,h){d.h=h;d.c=rgb(h);last=h;try{localStorage.setItem('techet-col',h)}catch(e){}}
+function saveDots(){try{localStorage.setItem('techet-dots',JSON.stringify(dots.map(d=>[+d.fx.toFixed(4),+d.fy.toFixed(4),d.h])))}catch(e){}}
+function loadDots(){try{const a=JSON.parse(localStorage.getItem('techet-dots')||'[]');
+  for(const [fx,fy,k] of a)dots.push(mkDot(fx,fy,typeof k==='string'?k:OLD[(k|0)%OLD.length]))}catch(e){}}
 loadDots();layout();
+
+// ---------- colour picker: a ring of swatches around the dot ----------
+let pick=null;const RING=66,SW=18;
+function openPick(d){
+  const m=RING+SW+10;let cx=d.x*S,cy=d.y*S;
+  cx=Math.max(m,Math.min(W-m,cx));cy=Math.max(m,Math.min(H-m,cy));
+  pick={d,cx,cy,t0:performance.now()};
+}
+function swatchPos(i){const a=-Math.PI/2+i*2*Math.PI/PAL.length;return [pick.cx+Math.cos(a)*RING,pick.cy+Math.sin(a)*RING]}
+
+// ---------- touch ----------
 const touches=new Map();
+function dotAt(x,y){let hit=null,best=1e9;for(const d of dots){const r=Math.hypot(d.x-x,d.y-y);if(r<d.r*1.6&&r<best){best=r;hit=d}}return hit}
 cv.addEventListener('pointerdown',e=>{
-  const x=e.clientX/S,y=e.clientY/S;let hit=null,best=1e9;
-  for(const d of SIM.dots){const r=Math.hypot(d.x-x,d.y-y);if(r<d.r*1.6&&r<best){best=r;hit=d}}
-  if(hit)touches.set(e.pointerId,{d:hit,ox:hit.x-x,oy:hit.y-y,sx:e.clientX,sy:e.clientY,moved:false,fresh:false});
-  else{const d=mkDot(x*S/W,y*S/H,ci);d.x=x;d.y=y;SIM.dots.push(d);touches.set(e.pointerId,{d,ox:0,oy:0,sx:e.clientX,sy:e.clientY,moved:false,fresh:true});saveDots()}
+  if(pick){
+    if(dots.includes(pick.d))for(let i=0;i<PAL.length;i++){const [sx,sy]=swatchPos(i);
+      if(Math.hypot(e.clientX-sx,e.clientY-sy)<SW*1.45){setCol(pick.d,PAL[i]);saveDots();pick=null;return}}
+    pick=null;
+  }
+  const x=e.clientX/S,y=e.clientY/S,hit=dotAt(x,y);
+  const base={sx:e.clientX,sy:e.clientY,moved:false,t0:performance.now(),gone:false};
+  if(hit)touches.set(e.pointerId,{...base,d:hit,ox:hit.x-x,oy:hit.y-y,fresh:false});
+  else{const d=mkDot(x*S/W,y*S/H,last);d.x=x;d.y=y;dots.push(d);touches.set(e.pointerId,{...base,d,ox:0,oy:0,fresh:true})}
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
 });
-cv.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t)return;
-  if(!t.moved&&Math.hypot(e.clientX-t.sx,e.clientY-t.sy)>7)t.moved=true;
-  if(t.moved){t.d.x=e.clientX/S+t.ox;t.d.y=e.clientY/S+t.oy;t.d.fx=t.d.x*S/W;t.d.fy=t.d.y*S/H}});
+cv.addEventListener('pointermove',e=>{const t=touches.get(e.pointerId);if(!t||t.gone)return;
+  if(!t.moved&&Math.hypot(e.clientX-t.sx,e.clientY-t.sy)>8){t.moved=true;t.d.s=1}
+  if(!t.moved)return;
+  // magnet: stick to the nearest dot within reach, at touching distance — dots fuse into a line
+  let tx=e.clientX/S+t.ox,ty=e.clientY/S+t.oy,best=null,bd=SNAP;
+  for(const o of dots){if(o===t.d)continue;const r=Math.hypot(tx-o.x,ty-o.y);if(r<bd){bd=r;best=o}}
+  if(best){const r=bd||1e-6;tx=best.x+(tx-best.x)/r*2*DOT;ty=best.y+(ty-best.y)/r*2*DOT}
+  const d=t.d;d.x=tx;d.y=ty;d.fx=tx*S/W;d.fy=ty*S/H});
 function up(e){const t=touches.get(e.pointerId);if(!t)return;touches.delete(e.pointerId);
-  if(!t.moved&&!t.fresh){const i=SIM.dots.indexOf(t.d);if(i>=0)SIM.dots.splice(i,1)}
+  if(t.gone)return;t.d.s=1;
+  if(t.fresh||!t.moved)openPick(t.d);   // a new dot, or a short tap on a dot: choose its colour
   saveDots()}
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-document.getElementById('clr').addEventListener('click',()=>{SIM.dots.length=0;saveDots()});
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{const t=touches.get(e.pointerId);if(t){t.d.s=1;touches.delete(e.pointerId);saveDots()}});
+document.getElementById('clr').addEventListener('click',()=>{dots.length=0;pick=null;saveDots()});
+
+function holds(now){
+  for(const [id,t] of touches){if(t.gone||t.moved||t.fresh)continue;
+    const el=now-t.t0;if(el<HOLD0)continue;
+    t.d.s=Math.max(0,1-(el-HOLD0)/HOLD);
+    if(t.d.s<=0){const i=dots.indexOf(t.d);if(i>=0)dots.splice(i,1);t.gone=true;saveDots()}}
+}
+function links(){const L=[];for(let i=0;i<dots.length;i++)for(let j=i+1;j<dots.length;j++){const a=dots[i],b=dots[j];
+  if(Math.hypot(a.x-b.x,a.y-b.y)<LINK)L.push([a,b])}return L}
+function obstacles(L){const o=[];
+  for(const d of dots)o.push({ax:d.x,ay:d.y,bx:d.x,by:d.y,r:d.r*d.s,ca:d.c,cb:d.c});
+  for(const [a,b] of L)o.push({ax:a.x,ay:a.y,bx:b.x,by:b.y,r:a.r*Math.min(a.s,b.s),ca:a.c,cb:b.c});
+  SIM.obs.length=0;SIM.obs.push(...o)}
 
 // ---------- draw ----------
-function draw(){
+function draw(L,now){
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
   const n=SIM.n,px=SIM.px,py=SIM.py,k=DPR*LS;
   lc.setTransform(1,0,0,1,0,0);lc.clearRect(0,0,lq.width,lq.height);
-  const r=S*k*(useGoo?0.45:0.5),cr=SIM.cr,cg=SIM.cg,cb=SIM.cb;
+  const r=S*k*(useGoo?0.55:0.5),cr=SIM.cr,cg=SIM.cg,cb=SIM.cb;
   for(let i=0;i<n;i++){const x=px[i]*S*k,y=py[i]*S*k;
     lc.fillStyle='rgb('+(cr[i]*255|0)+','+(cg[i]*255|0)+','+(cb[i]*255|0)+')';lc.beginPath();lc.arc(x,y,r,0,6.2832);lc.fill()}
-  if(useGoo){
-    lc2.clearRect(0,0,lq2.width,lq2.height);lc2.filter='url(#goo)';lc2.drawImage(lq,0,0);lc2.filter='none';
-    ctx.drawImage(lq2,0,0,W,H);
-  }else ctx.drawImage(lq,0,0,W,H);
-  for(const d of SIM.dots){ctx.fillStyle=d.h;ctx.beginPath();ctx.arc(d.x*S,d.y*S,d.r*S,0,6.2832);ctx.fill()}
+  if(useGoo){lc2.clearRect(0,0,lq2.width,lq2.height);lc2.filter='url(#goo)';lc2.drawImage(lq,0,0);lc2.filter='none';ctx.drawImage(lq2,0,0,W,H)}
+  else ctx.drawImage(lq,0,0,W,H);
+  // fused dots: gradient capsules between linked neighbours
+  ctx.lineCap='round';
+  for(const [a,b] of L){const g=ctx.createLinearGradient(a.x*S,a.y*S,b.x*S,b.y*S);g.addColorStop(0,a.h);g.addColorStop(1,b.h);
+    ctx.strokeStyle=g;ctx.lineWidth=2*DOT*S*Math.min(a.s,b.s);ctx.beginPath();ctx.moveTo(a.x*S,a.y*S);ctx.lineTo(b.x*S,b.y*S);ctx.stroke()}
+  for(const d of dots){if(d.s<=0)continue;ctx.fillStyle=d.h;ctx.beginPath();ctx.arc(d.x*S,d.y*S,d.r*S*d.s,0,6.2832);ctx.fill()}
+  if(pick){
+    if(!dots.includes(pick.d)){pick=null;return}
+    const a=Math.max(0,Math.min(1,(now-pick.t0)/140)),e=1-(1-a)*(1-a);
+    ctx.fillStyle='rgba(20,20,20,'+(0.55*e)+')';ctx.beginPath();ctx.arc(pick.cx,pick.cy,(RING+SW+8)*e,0,6.2832);ctx.fill();
+    {const d=pick.d;ctx.fillStyle=d.h;ctx.beginPath();ctx.arc(d.x*S,d.y*S,d.r*S,0,6.2832);ctx.fill()}
+    for(let i=0;i<PAL.length;i++){let [sx,sy]=swatchPos(i);sx=pick.cx+(sx-pick.cx)*e;sy=pick.cy+(sy-pick.cy)*e;
+      ctx.fillStyle=PAL[i];ctx.beginPath();ctx.arc(sx,sy,SW*e,0,6.2832);ctx.fill();
+      if(PAL[i]===pick.d.h){ctx.strokeStyle='#ddd';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx,sy,SW*e+4,0,6.2832);ctx.stroke()}}
+  }
 }
 if(typeof ctx.filter!=='string')useGoo=false;
-let last=performance.now(),acc=0,slow=16;
+let lastT=performance.now(),acc=0,slow=16;
 function frame(t){
-  const dt=Math.min(50,t-last);last=t;acc+=dt;
+  const dt=Math.min(50,t-lastT);lastT=t;acc+=dt;
   slow=slow*0.97+dt*0.03;if(useGoo&&t>3000&&slow>24)useGoo=false;  // weak device: plain circles
+  holds(t);const L=links();obstacles(L);
   let k=0;while(acc>=STEP&&k<6){SIM.step();acc-=STEP;k++}if(k===6)acc=0;
-  draw();requestAnimationFrame(frame);
+  draw(L,t);requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 </script>
