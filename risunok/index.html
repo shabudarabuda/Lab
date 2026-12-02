@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Рисунок</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#tabs{position:fixed;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 10px 8px 44px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;z-index:2;background:linear-gradient(#000 70%,rgba(0,0,0,0))}
+#tabs::-webkit-scrollbar{display:none}
+#tabs button{flex:none;background:none;border:0;color:#666;font:500 15px system-ui,sans-serif;padding:8px 10px;border-radius:18px}
+#tabs button.on{color:#fff;background:#1c1c1c}
+#info{position:fixed;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));text-align:center;color:#6a6a6a;font:13px/1.45 system-ui,sans-serif;pointer-events:none;padding:0 28px;transition:opacity .4s}
+#back{position:fixed;left:8px;top:calc(12px + env(safe-area-inset-top));color:#444;text-decoration:none;font:18px system-ui;z-index:3;padding:6px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tabs"></div>
+<div id="info"></div>
+<a id="back" href="../">←</a>
+<script>
+(()=>{
+const RU=/^(ru|uk|be)/i.test(navigator.language||'');
+const MODES=[
+ {id:'four', ru:['Круги','Рисунок, собранный из вращающихся кругов. С каждым оборотом кругов вдвое больше — и он всё точнее (ряд Фурье).'],
+             en:['Circles','Your drawing rebuilt from spinning circles. Each turn doubles the circles and sharpens it (Fourier series).']},
+ {id:'vort', ru:['Вихрь','Линия — это вихревой слой в жидкости. Она сама закручивается в спирали и тянет за собой дым.'],
+             en:['Vortex','The line is a vortex sheet in a fluid. It rolls itself into spirals and drags smoke along.']},
+ {id:'lathe',ru:['Объём','Линию вращают вокруг вертикальной оси — получается тело вращения, как на гончарном круге.'],
+             en:['Volume','The line spun around a vertical axis — a solid of revolution, like on a potter\'s wheel.']},
+ {id:'loxo', ru:['Спираль','Преобразование Мёбиуса: копии рисунка бесконечно рождаются в одной точке и утекают в другую.'],
+             en:['Spiral','A Möbius transformation: copies endlessly pour out of one point and spiral into another.']},
+ {id:'kal',  ru:['Калейдоскоп','Восемь зеркал и вложенные кольца. Рисуй прямо здесь — отражается сразу.'],
+             en:['Kaleido','Eight mirrors and nested rings. Draw right here — it mirrors live.']},
+ {id:'str',  ru:['Нити','Точки рисунка соединяются по таблице умножения: точка i с точкой i·k. Огибающие нитей рождают новые кривые.'],
+             en:['Strings','Points of the drawing joined by a times table: point i to point i·k. The envelopes form new curves.']},
+];
+const tabs=document.getElementById('tabs'),info=document.getElementById('info');
+let mode=0;
+MODES.forEach((m,i)=>{const b=document.createElement('button');b.textContent=(RU?m.ru:m.en)[0];b.onclick=()=>setMode(i);tabs.appendChild(b)});
+
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let W=0,H=0,DPR=1,CX=0,CY=0,TOP=56;
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,3);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  g.setTransform(DPR,0,0,DPR,0,0);
+  TOP=tabs.offsetHeight;CX=W/2;CY=TOP+(H-TOP)/2;
+  if(stroke)init();
+}
+
+// ---------- stroke
+let stroke=null,drawing=null;
+function demo(){
+  const s=Math.min(W,H-TOP)*0.3,pts=[];
+  for(let i=0;i<=200;i++){const t=i/200*Math.PI*2;
+    pts.push([CX+s*Math.sin(t)*(1+0.35*Math.cos(3*t)),CY-s*0.9*Math.cos(t)*(1+0.25*Math.sin(2*t))+s*0.15*Math.sin(5*t)])}
+  return pts;
+}
+function resample(pts,N,closed){
+  const P=closed?pts.concat([pts[0]]):pts;
+  const L=[0];for(let i=1;i<P.length;i++)L.push(L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+  const tot=L[L.length-1]||1,out=[];let j=1;
+  const M=closed?N:N-1;
+  for(let i=0;i<N;i++){
+    const d=tot*i/M;
+    while(j<P.length-1&&L[j]<d)j++;
+    const f=(d-L[j-1])/((L[j]-L[j-1])||1);
+    out.push([P[j-1][0]+(P[j][0]-P[j-1][0])*f,P[j-1][1]+(P[j][1]-P[j-1][1])*f]);
+  }
+  return out;
+}
+function arcLen(p){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s}
+
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);
+  drawing=[[e.clientX,e.clientY]];info.style.opacity=0;
+  if(MODES[mode].id!=='kal')clear();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drawing)return;const l=drawing[drawing.length-1];
+  if(Math.hypot(e.clientX-l[0],e.clientY-l[1])>2)drawing.push([e.clientX,e.clientY]);
+});
+const up=()=>{
+  if(!drawing)return;
+  if(drawing.length>4&&arcLen(drawing)>40){stroke=drawing;drawing=null;init()}
+  else drawing=null;
+};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+function setMode(i){
+  mode=i;[...tabs.children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  info.textContent=(RU?MODES[i].ru:MODES[i].en)[1];info.style.opacity=1;
+  clearTimeout(setMode.t);setMode.t=setTimeout(()=>info.style.opacity=0.0,6000);
+  init();
+}
+function clear(){g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H)}
+const hsl=(h,s,l,a)=>`hsla(${h},${s}%,${l}%,${a==null?1:a})`;
+
+// ---------- modes
+let S={},T0=0;
+function init(){clear();S={};T0=performance.now();INIT[MODES[mode].id]()}
+const INIT={},DRAW={};
+
+// 1. Fourier circles
+INIT.four=()=>{
+  const N=512,p=resample(stroke,N,true);
+  const z=p.map(([x,y])=>[x-CX,y-CY]);
+  const C=[];
+  for(let k=-N/2;k<N/2;k++){
+    let re=0,im=0;
+    for(let n=0;n<N;n++){const a=-2*Math.PI*k*n/N,c=Math.cos(a),s=Math.sin(a);re+=z[n][0]*c-z[n][1]*s;im+=z[n][0]*s+z[n][1]*c}
+    C.push({k,re:re/N,im:im/N,a:Math.hypot(re,im)/N});
+  }
+  const c0=C.find(c=>c.k===0);
+  S.C=[c0].concat(C.filter(c=>c.k!==0).sort((a,b)=>b.a-a.a));
+  S.levels=[2,4,8,16,32,64,128,256];S.lv=0;S.cycle=-1;S.period=7;S.trace=[];
+};
+function fourAt(t,K){let x=CX,y=CY;const C=S.C;for(let i=0;i<=K&&i<C.length;i++){const c=C[i],a=2*Math.PI*c.k*t,co=Math.cos(a),si=Math.sin(a);x+=c.re*co-c.im*si;y+=c.re*si+c.im*co}return[x,y]}
+DRAW.four=(t)=>{
+  clear();
+  const cyc=Math.floor(t/S.period),ph=(t/S.period)%1;
+  if(cyc!==S.cycle){S.cycle=cyc;S.lv=Math.min(S.levels.length-1,cyc);S.K=S.levels[S.lv];
+    S.full=[];for(let i=0;i<=600;i++)S.full.push(fourAt(i/600,S.K))}
+  const K=S.K;
+  // faint ghost of the previous approximation, finished trace
+  g.lineJoin=g.lineCap='round';
+  const upto=Math.floor(ph*600);
+  g.strokeStyle=hsl(35,100,62);g.lineWidth=2.2;g.globalAlpha=1;
+  g.beginPath();for(let i=0;i<=upto;i++){const p=S.full[i];i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}g.stroke();
+  // original drawing, very faint
+  g.globalAlpha=0.12;g.strokeStyle='#fff';g.lineWidth=1;
+  g.beginPath();stroke.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();
+  // circles and arms
+  let x=CX,y=CY;const C=S.C;
+  for(let i=0;i<=K&&i<C.length;i++){
+    const c=C[i],a=2*Math.PI*c.k*ph,co=Math.cos(a),si=Math.sin(a);
+    const nx=x+c.re*co-c.im*si,ny=y+c.re*si+c.im*co;
+    if(i>0&&c.a>0.6){
+      g.globalAlpha=0.16;g.strokeStyle='#8fb4ff';g.lineWidth=1;
+      g.beginPath();g.arc(x,y,c.a,0,Math.PI*2);g.stroke();
+      g.globalAlpha=0.55;g.strokeStyle='#fff';
+      g.beginPath();g.moveTo(x,y);g.lineTo(nx,ny);g.stroke();
+    }
+    x=nx;y=ny;
+  }
+  g.globalAlpha=1;g.fillStyle=hsl(35,100,70);g.beginPath();g.arc(x,y,3.5,0,7);g.fill();
+  g.globalAlpha=0.5;g.fillStyle='#fff';g.font='500 12px system-ui';g.textAlign='right';
+  g.fillText(K+(RU?' кругов':' circles'),W-16,H-16);g.globalAlpha=1;
+};
+
+// 2. Vortex sheet (Kelvin–Helmholtz roll-up)
+INIT.vort=()=>{
+  const N=170,p=resample(stroke,N,false),len=arcLen(p),sp=len/(N-1);
+  S.v=p.map(q=>[q[0],q[1]]);S.G=95*sp/(2*Math.PI);S.eps2=Math.pow(Math.max(5,sp*1.6),2);
+  S.parts=[];for(let i=0;i<1700;i++)S.parts.push(newPart());
+};
+function newPart(){
+  // seed mostly near the line
+  const q=S.v[Math.floor(Math.random()*S.v.length)],r=20+Math.random()*Math.min(W,H)*0.35,a=Math.random()*6.283;
+  const x=q[0]+Math.cos(a)*r,y=q[1]+Math.sin(a)*r;
+  return{x,y,life:2+Math.random()*5,h:(Math.atan2(y-CY,x-CX)*57.3+360)%360};
+}
+function vel(x,y,out){
+  let u=0,w=0;const V=S.v,e2=S.eps2;
+  for(let i=0;i<V.length;i++){const dx=x-V[i][0],dy=y-V[i][1],r2=dx*dx+dy*dy+e2;u-=dy/r2;w+=dx/r2}
+  out[0]=u*S.G;out[1]=w*S.G;
+}
+DRAW.vort=(t,dt)=>{
+  g.globalCompositeOperation='source-over';g.globalAlpha=0.07;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  dt=Math.min(dt,1/30);
+  const V=S.v,o=[0,0],k1=V.map(()=>[0,0]);
+  for(let i=0;i<V.length;i++)vel(V[i][0],V[i][1],k1[i]);
+  const mid=V.map((p,i)=>[p[0]+k1[i][0]*dt/2,p[1]+k1[i][1]*dt/2]);
+  const save=S.v;S.v=mid;const k2=V.map(()=>[0,0]);for(let i=0;i<mid.length;i++)vel(mid[i][0],mid[i][1],k2[i]);S.v=save;
+  for(let i=0;i<V.length;i++){V[i][0]+=k2[i][0]*dt;V[i][1]+=k2[i][1]*dt}
+  g.globalCompositeOperation='lighter';g.lineWidth=1.2;
+  for(const p of S.parts){
+    vel(p.x,p.y,o);const nx=p.x+o[0]*dt,ny=p.y+o[1]*dt;
+    g.globalAlpha=0.5;g.strokeStyle=hsl(p.h,70,60);
+    g.beginPath();g.moveTo(p.x,p.y);g.lineTo(nx,ny);g.stroke();
+    p.x=nx;p.y=ny;p.life-=dt;
+    if(p.life<0||p.x<-50||p.x>W+50||p.y<-50||p.y>H+50)Object.assign(p,newPart());
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=0.9;g.strokeStyle='#fff';g.lineWidth=1.6;g.lineJoin='round';
+  g.beginPath();V.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();g.globalAlpha=1;
+};
+
+// 3. Solid of revolution
+INIT.lathe=()=>{
+  const p=resample(stroke,90,false);
+  const ys=p.map(q=>q[1]),ym=(Math.min(...ys)+Math.max(...ys))/2;
+  S.prof=p.map(([x,y])=>[Math.abs(x-CX),y-ym]);
+  const sz=Math.max(...S.prof.map(q=>Math.max(q[0],Math.abs(q[1]))));
+  S.fit=Math.min(1.25,Math.min(W,H-TOP)*0.42/(sz||1));
+};
+DRAW.lathe=(t)=>{
+  clear();
+  const yaw=t*0.45,pitch=0.32+0.22*Math.sin(t*0.27);
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const f=S.fit,cam=Math.min(W,H)*1.6;
+  const proj=(r,y,phi)=>{
+    let x=r*Math.cos(phi)*f,z=r*Math.sin(phi)*f;y*=f;
+    const x1=x*cy+z*sy,z1=-x*sy+z*cy;
+    const y2=y*cp-z1*sp,z2=y*sp+z1*cp;
+    const s=cam/(cam+z2);return[CX+x1*s,CY+y2*s,z2];
+  };
+  const R=Math.max(...S.prof.map(q=>q[0]))*f||1;
+  g.globalCompositeOperation='lighter';g.lineWidth=1;
+  const M=44;
+  for(let m=0;m<M;m++){
+    const phi=m/M*Math.PI*2;
+    g.beginPath();let zsum=0;
+    S.prof.forEach((q,i)=>{const p=proj(q[0],q[1],phi);zsum+=p[2];i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});
+    const d=zsum/S.prof.length/R; // -1 front … +1 back
+    g.globalAlpha=0.55-0.38*d;g.strokeStyle=hsl(190+m/M*80,80,62);g.stroke();
+  }
+  for(let i=0;i<S.prof.length;i+=5){
+    const q=S.prof[i];g.beginPath();
+    for(let k=0;k<=72;k++){const p=proj(q[0],q[1],k/72*Math.PI*2);k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}
+    g.globalAlpha=0.28;g.strokeStyle=hsl(30,90,65);g.stroke();
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+};
+
+// 4. Loxodromic Möbius flow
+INIT.loxo=()=>{
+  S.U=Math.min(W,H-TOP)*0.26;
+  S.p=resample(stroke,180,false).map(([x,y])=>[(x-CX)/S.U,(y-CY)/S.U]);
+  S.a=[0,-1.55];S.b=[0,1.55];
+  S.k=[Math.log(1.38),0.55];   // log of complex multiplier
+};
+DRAW.loxo=(t)=>{
+  clear();
+  const a=S.a,b=S.b,U=S.U,tt=(t*0.32)%1;
+  g.globalCompositeOperation='lighter';g.lineJoin=g.lineCap='round';
+  // φ(z)=(z-a)/(z-b); copy n: φ⁻¹(K^(n+tt)·φ(z)); φ⁻¹(w)=(a-b·w)/(1-w)
+  const phi=S.p.map(([x,y])=>{const nr=x-a[0],ni=y-a[1],dr=x-b[0],di=y-b[1],dd=dr*dr+di*di;return[(nr*dr+ni*di)/dd,(ni*dr-nr*di)/dd]});
+  for(let n=-16;n<=16;n++){
+    const e=n+tt,mag=Math.exp(S.k[0]*e),ang=S.k[1]*e,kr=mag*Math.cos(ang),ki=mag*Math.sin(ang);
+    g.beginPath();let ok=0,pen=false;
+    for(const [wr0,wi0] of phi){
+      const wr=wr0*kr-wi0*ki,wi=wr0*ki+wi0*kr;
+      const nr=a[0]-(b[0]*wr-b[1]*wi),ni=a[1]-(b[0]*wi+b[1]*wr),dr=1-wr,di=-wi,dd=dr*dr+di*di;
+      const x=(nr*dr+ni*di)/dd,y=(ni*dr-nr*di)/dd;
+      const X=CX+x*U,Y=CY+y*U;
+      if(Math.abs(X-CX)>W*3||Math.abs(Y-CY)>H*3){pen=false;continue}
+      pen?g.lineTo(X,Y):g.moveTo(X,Y);pen=true;ok++;
+    }
+    if(!ok)continue;
+    const fade=Math.min(1,(16.5-Math.abs(e))/3);
+    g.globalAlpha=0.85*fade;g.strokeStyle=hsl((n*23+200+360*10)%360,85,62);g.lineWidth=1.4;g.stroke();
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+};
+
+// 5. Kaleidoscope
+INIT.kal=()=>{S.p=resample(stroke,220,false).map(([x,y])=>[x-CX,y-CY])};
+function kalDraw(pts,rot,scale,hue,alpha,lw){
+  const NS=8;
+  for(let s=0;s<NS;s++){
+    for(const mir of [1,-1]){
+      const a=rot+s*2*Math.PI/NS,c=Math.cos(a)*scale,si=Math.sin(a)*scale;
+      g.beginPath();
+      pts.forEach(([x,y],i)=>{y*=mir;const X=CX+x*c-y*si,Y=CY+x*si+y*c;i?g.lineTo(X,Y):g.moveTo(X,Y)});
+      g.globalAlpha=alpha;g.strokeStyle=hsl(hue+s*8,85,62);g.lineWidth=lw;g.stroke();
+    }
+  }
+}
+DRAW.kal=(t)=>{
+  clear();g.globalCompositeOperation='lighter';g.lineJoin=g.lineCap='round';
+  if(drawing&&drawing.length>1){kalDraw(drawing.map(([x,y])=>[x-CX,y-CY]),0,1,(t*20)%360,0.9,1.6);g.globalCompositeOperation='source-over';return}
+  if(!S.p){g.globalCompositeOperation='source-over';return}
+  const rings=[[1,0.12,0],[0.62,-0.2,60],[0.38,0.3,120],[0.235,-0.45,180],[1.6,-0.07,300]];
+  for(const [sc,sp,dh] of rings){
+    const br=0.5+0.5*Math.sin(t*0.6+sc*4);
+    kalDraw(S.p,t*sp,sc*(0.96+0.06*br),(t*14+dh)%360,0.35+0.5*br,Math.max(0.7,1.6*sc));
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+};
+
+// 6. Times-table strings on the drawing
+INIT.str=()=>{S.M=260;S.p=resample(stroke,S.M,true)};
+DRAW.str=(t)=>{
+  clear();
+  const M=S.M,p=S.p,ph=(t*0.018)%2,k=2+(ph<1?ph:2-ph)*(ph<1?1:1)*9.5; // 2 → 11.5 → 2
+  const at=f=>{f=((f%M)+M)%M;const i=Math.floor(f),u=f-i,a=p[i],b=p[(i+1)%M];return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u]};
+  g.globalCompositeOperation='lighter';g.lineWidth=0.9;
+  for(let i=0;i<M;i++){
+    const a=p[i],b=at(i*k);
+    g.globalAlpha=0.42;g.strokeStyle=hsl((i/M*300+t*10)%360,80,60);
+    g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=0.5;g.fillStyle='#fff';g.font='500 12px system-ui';g.textAlign='right';
+  g.fillText('k = '+k.toFixed(2),W-16,H-16);g.globalAlpha=1;
+};
+
+// ---------- loop
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const id=MODES[mode].id;
+  if(drawing&&id!=='kal'){
+    clear();g.strokeStyle='#fff';g.lineWidth=2;g.lineJoin=g.lineCap='round';g.globalAlpha=0.9;
+    g.beginPath();drawing.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();g.globalAlpha=1;
+  }else if(stroke||id==='kal'){
+    DRAW[id]((now-T0)/1000,dt);
+  }
+  requestAnimationFrame(loop);
+}
+addEventListener('resize',resize);
+resize();stroke=demo();setMode(0);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
