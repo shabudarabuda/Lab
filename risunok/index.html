@@ -37,6 +37,26 @@ const MODES=[
              en:['Kaleido','Eight mirrors and nested rings. Draw right here — it mirrors live.']},
  {id:'str',  ru:['Нити','Точки рисунка соединяются по таблице умножения: точка i с точкой i·k. Огибающие нитей рождают новые кривые.'],
              en:['Strings','Points of the drawing joined by a times table: point i to point i·k. The envelopes form new curves.']},
+ {id:'wave', ru:['Волны','Рисунок — антенна в воде. От него бегут волны и складываются в интерференцию; луч медленно поворачивается.'],
+             en:['Waves','The drawing is an antenna in water. Waves run out and interfere; the beam slowly sweeps.']},
+ {id:'pot',  ru:['Рельеф','По рисунку бегут электрические заряды. Вокруг — линии равного потенциала, как горизонтали на карте.'],
+             en:['Relief','Electric charges ripple along the drawing. Around it — lines of equal potential, like a contour map.']},
+ {id:'caus', ru:['Каустика','Рисунок — зеркало. Свет падает и отражается; где лучи собираются, вспыхивают каустики, как на дне чашки.'],
+             en:['Caustics','The drawing is a mirror. Light reflects off it; where rays gather, caustics flare like in a teacup.']},
+ {id:'ring', ru:['Кольца','Эквидистанты: линии на равном расстоянии от рисунка. На изгибах рождаются острия и «ласточкины хвосты».'],
+             en:['Rings','Offset curves at equal distance from the drawing. Bends give birth to cusps and swallowtails.']},
+ {id:'rope', ru:['Верёвка','Рисунок становится верёвкой, закреплённой за концы. Гравитация медленно качается из стороны в сторону.'],
+             en:['Rope','The drawing becomes a rope pinned at both ends. Gravity slowly swings side to side.']},
+ {id:'life', ru:['Жизнь','Рисунок засевает клетки игры «Жизнь» Конвея. Дальше они живут по четырём простым правилам сами.'],
+             en:['Life','The drawing seeds Conway\'s Game of Life. Then the cells live on by four simple rules.']},
+ {id:'grow', ru:['Рост','Дифференциальный рост: линия растёт, но не может пересечь себя — и сворачивается, как коралл или мозг.'],
+             en:['Growth','Differential growth: the line grows but can\'t cross itself — so it folds like coral or a brain.']},
+ {id:'dust', ru:['Пыль','Рисунок из 2200 пылинок на пружинках. Время от времени он взрывается и собирается обратно.'],
+             en:['Dust','The drawing made of 2200 specks on springs. Now and then it bursts and pulls itself back together.']},
+ {id:'spiro',ru:['Спирограф','Точка бежит по рисунку, а рисунок вращается. След складывается в розетку, которая никогда не повторяется.'],
+             en:['Spiro','A point runs along the drawing while the drawing turns. The trace builds a rosette that never repeats.']},
+ {id:'cell', ru:['Ячейки','Диаграмма Вороного: точки скользят по рисунку, и каждая владеет ближайшим к ней кусочком плоскости.'],
+             en:['Cells','A Voronoi diagram: points slide along the drawing, each owning the patch of plane closest to it.']},
 ];
 const tabs=document.getElementById('tabs'),info=document.getElementById('info');
 let mode=0;
@@ -297,6 +317,261 @@ DRAW.str=(t)=>{
   }
   g.globalCompositeOperation='source-over';g.globalAlpha=0.5;g.fillStyle='#fff';g.font='500 12px system-ui';g.textAlign='right';
   g.fillText('k = '+k.toFixed(2),W-16,H-16);g.globalAlpha=1;
+};
+
+
+// ---------- helpers for the second batch
+function lowres(cell){
+  const gw=Math.ceil(W/cell),gh=Math.ceil(H/cell),c=document.createElement('canvas');
+  c.width=gw;c.height=gh;const x=c.getContext('2d');
+  return{gw,gh,c,x,img:x.createImageData(gw,gh),cell};
+}
+function blit(L,smooth){
+  L.x.putImageData(L.img,0,0);
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+  g.imageSmoothingEnabled=smooth!==false;g.drawImage(L.c,0,0,L.gw*L.cell,L.gh*L.cell);g.imageSmoothingEnabled=true;
+}
+function normals(p){
+  const n=[],m=p.length;
+  for(let i=0;i<m;i++){
+    const a=p[Math.max(0,i-3)],b=p[Math.min(m-1,i+3)];
+    const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;n.push([-dy/L,dx/L]);
+  }
+  return n;
+}
+function rgbOf(h,s,l){
+  s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l);
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
+  return[255*f(0),255*f(8),255*f(4)];
+}
+function poly(pts){g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))}
+
+// 7. Waves (2D wave equation, the drawing is a driven source)
+INIT.wave=()=>{
+  const L=lowres(4);S.L=L;const n=L.gw*L.gh;S.u=new Float32Array(n);S.p=new Float32Array(n);
+  const pts=resample(stroke,500,false),m=new Map();
+  pts.forEach((q,i)=>{const x=Math.round(q[0]/4),y=Math.round(q[1]/4);if(x>1&&y>1&&x<L.gw-2&&y<L.gh-2)m.set(y*L.gw+x,i/499)});
+  S.src=[...m];S.k=0;
+};
+DRAW.wave=(t)=>{
+  const {gw,gh,img}=S.L,d=img.data;let u=S.u,p=S.p;
+  const sweep=Math.PI*5*Math.sin(t*0.17);
+  for(let s=0;s<2;s++){
+    S.k++;
+    for(const [i,f] of S.src)u[i]=Math.sin(S.k*0.33-f*sweep);
+    for(let y=1;y<gh-1;y++){const r=y*gw;for(let x=1;x<gw-1;x++){const i=r+x;
+      p[i]=(2*u[i]-p[i]+0.45*(u[i-1]+u[i+1]+u[i-gw]+u[i+gw]-4*u[i]))*0.999}}
+    const tmp=u;u=p;p=tmp;
+    // soak up waves at the edges
+    for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){
+      const e=Math.min(x,y,gw-1-x,gh-1-y);if(e>9){x=gw-11;continue}
+      const k=0.86+e*0.014;u[y*gw+x]*=k;p[y*gw+x]*=k;
+    }
+  }
+  S.u=u;S.p=p;
+  for(let i=0,j=0;i<u.length;i++,j+=4){
+    const v=u[i],a=Math.min(1,Math.abs(v)*1.3);
+    if(v>0){d[j]=255*a;d[j+1]=150*a;d[j+2]=60*a}else{d[j]=50*a;d[j+1]=140*a;d[j+2]=255*a}
+    d[j+3]=255;
+  }
+  blit(S.L);
+};
+
+// 8. Equipotential relief
+INIT.pot=()=>{S.L=lowres(5);S.q=resample(stroke,44,false).map(([x,y],i)=>[x/5,y/5,i/43])};
+DRAW.pot=(t)=>{
+  const {gw,gh,img}=S.L,d=img.data,Q=S.q,m=Q.length;
+  const w=Q.map(c=>Math.sin(c[2]*Math.PI*3-t*0.9)+0.3);
+  let j=0;
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++,j+=4){
+    let f=0;for(let k=0;k<m;k++){const dx=x-Q[k][0],dy=y-Q[k][1];f+=w[k]*Math.log(dx*dx+dy*dy+3)}
+    const b=f*0.11+t*0.35,fr=b-Math.floor(b),dist=Math.min(fr,1-fr),l=Math.max(0,1-dist*6);
+    const pos=f>0;
+    d[j]=(pos?255:90)*l+12*fr;d[j+1]=(pos?170:200)*l+10*fr;d[j+2]=(pos?80:255)*l+22*fr;d[j+3]=255;
+  }
+  blit(S.L);
+};
+
+// 9. Caustics: the drawing is a mirror
+INIT.caus=()=>{S.p=resample(stroke,650,false);S.n=normals(S.p)};
+DRAW.caus=(t)=>{
+  clear();
+  const a=1.15*Math.sin(t*0.28),dx=Math.sin(a),dy=Math.cos(a),L=Math.hypot(W,H);
+  g.globalCompositeOperation='lighter';g.lineWidth=1;
+  // incoming light, faint
+  g.globalAlpha=0.05;g.strokeStyle='#9ab8ff';
+  for(let i=0;i<S.p.length;i+=6){const q=S.p[i];g.beginPath();g.moveTo(q[0]-dx*L,q[1]-dy*L);g.lineTo(q[0],q[1]);g.stroke()}
+  g.globalAlpha=0.075;g.strokeStyle=hsl(38,100,62);
+  for(let i=0;i<S.p.length;i++){
+    let [nx,ny]=S.n[i],dt=dx*nx+dy*ny;if(dt>0){nx=-nx;ny=-ny;dt=-dt}
+    const rx=dx-2*dt*nx,ry=dy-2*dt*ny,q=S.p[i];
+    g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(q[0]+rx*L,q[1]+ry*L);g.stroke();
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=0.95;g.strokeStyle='#fff';g.lineWidth=2;g.lineJoin='round';
+  poly(S.p);g.stroke();g.globalAlpha=1;
+};
+
+// 10. Offset curves
+INIT.ring=()=>{S.p=resample(stroke,340,false);S.n=normals(S.p)};
+DRAW.ring=(t)=>{
+  clear();g.globalCompositeOperation='lighter';g.lineWidth=1.3;g.lineJoin='round';
+  const sp=15,K=26,off=(t*11)%sp;
+  for(let k=-K;k<K;k++){
+    const dd=k*sp+off,al=Math.max(0,1-Math.abs(dd)/(K*sp));
+    g.globalAlpha=al*0.9;g.strokeStyle=hsl((k*11+200+720)%360,80,62);
+    poly(S.p.map((q,i)=>[q[0]+S.n[i][0]*dd,q[1]+S.n[i][1]*dd]));g.stroke();
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+};
+
+// 11. Rope (Verlet)
+INIT.rope=()=>{
+  const N=110,p=resample(stroke,N,false);
+  S.x=p.map(q=>[q[0],q[1],q[0],q[1]]);S.rest=arcLen(p)/(N-1);S.A=p[0].slice();S.B=p[N-1].slice();
+};
+DRAW.rope=(t)=>{
+  g.globalCompositeOperation='source-over';g.globalAlpha=0.2;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  const X=S.x,N=X.length,ang=Math.PI/2+1.25*Math.sin(t*0.45),G=1500,h=1/120;
+  for(let sub=0;sub<2;sub++){
+    for(let i=1;i<N-1;i++){const q=X[i],vx=(q[0]-q[2])*0.996,vy=(q[1]-q[3])*0.996;
+      q[2]=q[0];q[3]=q[1];q[0]+=vx+Math.cos(ang)*G*h*h;q[1]+=vy+Math.sin(ang)*G*h*h}
+    for(let it=0;it<22;it++){
+      X[0][0]=S.A[0];X[0][1]=S.A[1];X[N-1][0]=S.B[0];X[N-1][1]=S.B[1];
+      for(let i=1;i<N;i++){const a=X[i-1],b=X[i],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,f=(L-S.rest)/L*0.5;
+        const wa=i-1===0?0:1,wb=i===N-1?0:1,s=wa+wb||1;
+        a[0]+=dx*f*2*wa/s;a[1]+=dy*f*2*wa/s;b[0]-=dx*f*2*wb/s;b[1]-=dy*f*2*wb/s}
+    }
+  }
+  g.globalCompositeOperation='lighter';g.lineWidth=2.2;g.lineJoin=g.lineCap='round';
+  for(let i=1;i<N;i++){g.globalAlpha=0.9;g.strokeStyle=hsl((i/N*120+t*15)%360,85,62);
+    g.beginPath();g.moveTo(X[i-1][0],X[i-1][1]);g.lineTo(X[i][0],X[i][1]);g.stroke()}
+  g.fillStyle='#fff';g.globalAlpha=1;
+  for(const q of [S.A,S.B]){g.beginPath();g.arc(q[0],q[1],4,0,7);g.fill()}
+  g.globalCompositeOperation='source-over';
+};
+
+// 12. Conway's Life
+INIT.life=()=>{
+  const L=lowres(5);S.L=L;const n=L.gw*L.gh;S.a=new Uint8Array(n);S.b=new Uint8Array(n);S.e=new Float32Array(n);S.acc=0;
+  for(const q of resample(stroke,Math.max(50,Math.floor(arcLen(stroke)/3)),false)){
+    const cx=Math.round(q[0]/5),cy=Math.round(q[1]/5);
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=cx+dx,y=cy+dy;
+      if(x>0&&y>0&&x<L.gw-1&&y<L.gh-1&&Math.random()<0.5)S.a[y*L.gw+x]=1}
+  }
+};
+DRAW.life=(t,dt)=>{
+  const {gw,gh,img}=S.L,d=img.data;
+  S.acc+=dt;
+  while(S.acc>0.075){S.acc-=0.075;const a=S.a,b=S.b;
+    for(let y=1;y<gh-1;y++)for(let x=1;x<gw-1;x++){const i=y*gw+x;
+      const c=a[i-gw-1]+a[i-gw]+a[i-gw+1]+a[i-1]+a[i+1]+a[i+gw-1]+a[i+gw]+a[i+gw+1];
+      b[i]=(c===3||(c===2&&a[i]))?1:0}
+    S.a=b;S.b=a;
+  }
+  const a=S.a,e=S.e;
+  for(let i=0,j=0;i<a.length;i++,j+=4){
+    e[i]=a[i]?1:e[i]*0.9;const v=e[i],x=(i%gw)/gw;
+    d[j]=a[i]?255:v*(60+150*x);d[j+1]=a[i]?235:v*80;d[j+2]=a[i]?200:v*(220-120*x);d[j+3]=255;
+  }
+  blit(S.L,false);
+};
+
+// 13. Differential growth
+INIT.grow=()=>{S.D=7;S.N=resample(stroke,Math.max(12,Math.floor(arcLen(stroke)/7)),false).map(q=>[q[0],q[1]])};
+function growStep(){
+  const N=S.N,n=N.length,D=S.D,R=D*2.3,R2=R*R,cs=R,H2=new Map();
+  for(let i=0;i<n;i++){const k=Math.floor(N[i][0]/cs)+Math.floor(N[i][1]/cs)*4096;let c=H2.get(k);if(!c)H2.set(k,c=[]);c.push(i)}
+  const F=new Float32Array(n*2);
+  for(let i=0;i<n;i++){
+    const p=N[i],gx=Math.floor(p[0]/cs),gy=Math.floor(p[1]/cs);
+    for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const c=H2.get(gx+ox+(gy+oy)*4096);if(!c)continue;
+      for(const j of c){if(Math.abs(i-j)<2)continue;const dx=p[0]-N[j][0],dy=p[1]-N[j][1],r2=dx*dx+dy*dy;
+        if(r2<R2&&r2>0.01){const r=Math.sqrt(r2),f=(R-r)/R*0.55;F[i*2]+=dx/r*f;F[i*2+1]+=dy/r*f}}}
+    if(i>0&&i<n-1){F[i*2]+=((N[i-1][0]+N[i+1][0])/2-p[0])*0.35;F[i*2+1]+=((N[i-1][1]+N[i+1][1])/2-p[1])*0.35}
+    const m=24;if(p[0]<m)F[i*2]+=0.6;if(p[0]>W-m)F[i*2]-=0.6;if(p[1]<TOP+m)F[i*2+1]+=0.6;if(p[1]>H-m)F[i*2+1]-=0.6;
+  }
+  for(let i=0;i<n;i++){N[i][0]+=F[i*2]+(Math.random()-.5)*0.25;N[i][1]+=F[i*2+1]+(Math.random()-.5)*0.25}
+  if(n<2600){
+    const out=[N[0]];
+    for(let i=1;i<n;i++){const a=N[i-1],b=N[i];if(Math.hypot(b[0]-a[0],b[1]-a[1])>D*1.15)out.push([(a[0]+b[0])/2,(a[1]+b[1])/2]);out.push(b)}
+    if(out.length===n){const i=1+Math.floor(Math.random()*(n-1));out.splice(i,0,[(N[i-1][0]+N[i][0])/2,(N[i-1][1]+N[i][1])/2])}
+    S.N=out;
+  }
+}
+DRAW.grow=(t)=>{
+  growStep();growStep();
+  clear();const N=S.N,n=N.length;g.lineWidth=1.6;g.lineJoin=g.lineCap='round';
+  const seg=24;
+  for(let s=0;s<n-1;s+=seg){g.beginPath();g.moveTo(N[s][0],N[s][1]);
+    for(let i=s+1;i<=Math.min(n-1,s+seg);i++)g.lineTo(N[i][0],N[i][1]);
+    g.strokeStyle=hsl((s/n*260+150)%360,75,62);g.stroke()}
+};
+
+// 14. Dust on springs
+INIT.dust=()=>{
+  const p=resample(stroke,700,false);S.P=[];
+  for(let i=0;i<2200;i++){const k=Math.floor(Math.random()*700),q=p[k];
+    S.P.push({tx:q[0]+(Math.random()-.5)*5,ty:q[1]+(Math.random()-.5)*5,x:Math.random()*W,y:TOP+Math.random()*(H-TOP),vx:0,vy:0,c:hsl(k/700*300+20,85,64)})}
+  S.next=3.5;
+};
+DRAW.dust=(t,dt)=>{
+  clear();
+  if(t>S.next){S.next=t+6.5;
+    for(const p of S.P){const dx=p.x-CX,dy=p.y-CY,L=Math.hypot(dx,dy)||1,v=250+Math.random()*700;
+      p.vx+=dx/L*v-dy/L*v*0.5;p.vy+=dy/L*v+dx/L*v*0.5}}
+  g.globalCompositeOperation='lighter';g.globalAlpha=0.9;
+  const h=Math.min(dt,1/30);
+  for(const p of S.P){
+    p.vx+=((p.tx-p.x)*7-p.vx*2.2)*h;p.vy+=((p.ty-p.y)*7-p.vy*2.2)*h;
+    p.x+=p.vx*h;p.y+=p.vy*h;
+    g.fillStyle=p.c;g.fillRect(p.x-0.9,p.y-0.9,1.8,1.8);
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+};
+
+// 15. Spirograph
+INIT.spiro=()=>{
+  const p=resample(stroke,600,true);let mx=0,my=0;p.forEach(q=>{mx+=q[0];my+=q[1]});mx/=p.length;my/=p.length;
+  S.d=p.map(q=>[q[0]-mx,q[1]-my]);
+  const r=Math.max(...S.d.map(q=>Math.hypot(q[0],q[1])))||1;S.sc=Math.min(W,H-TOP)*0.45/r;
+  const c=document.createElement('canvas');c.width=W*DPR;c.height=H*DPR;S.tc=c;S.tx=c.getContext('2d');S.tx.setTransform(DPR,0,0,DPR,0,0);
+  S.s=0;S.prev=null;
+};
+function spiroAt(s){
+  const m=S.d.length,f=((s%1)+1)%1*m,i=Math.floor(f),u=f-i,a=S.d[i],b=S.d[(i+1)%m];
+  const x=(a[0]+(b[0]-a[0])*u)*S.sc,y=(a[1]+(b[1]-a[1])*u)*S.sc,th=s*2*Math.PI*0.3819;
+  return[CX+x*Math.cos(th)-y*Math.sin(th),CY+x*Math.sin(th)+y*Math.cos(th)];
+}
+DRAW.spiro=(t,dt)=>{
+  const X=S.tx;X.globalCompositeOperation='lighter';X.lineWidth=1;X.lineCap='round';
+  for(let k=0;k<40;k++){S.s+=0.22*dt/40;const p=spiroAt(S.s);
+    if(S.prev){X.globalAlpha=0.55;X.strokeStyle=hsl((S.s*25)%360,85,60);X.beginPath();X.moveTo(S.prev[0],S.prev[1]);X.lineTo(p[0],p[1]);X.stroke()}
+    S.prev=p}
+  clear();g.drawImage(S.tc,0,0,W,H);
+  const th=S.s*2*Math.PI*0.3819,c=Math.cos(th),si=Math.sin(th);
+  g.globalAlpha=0.18;g.strokeStyle='#fff';g.lineWidth=1;
+  poly(S.d.map(q=>[CX+q[0]*S.sc*c-q[1]*S.sc*si,CY+q[0]*S.sc*si+q[1]*S.sc*c]));g.closePath();g.stroke();
+  g.globalAlpha=1;g.fillStyle='#fff';g.beginPath();g.arc(S.prev[0],S.prev[1],3,0,7);g.fill();
+};
+
+// 16. Voronoi cells
+INIT.cell=()=>{
+  S.L=lowres(4);S.p=resample(stroke,500,true);S.sd=[];
+  for(let i=0;i<44;i++)S.sd.push({s:i/44,v:(Math.random()<.5?-1:1)*(0.006+Math.random()*0.02),ox:(Math.random()-.5)*60,oy:(Math.random()-.5)*60,ph:Math.random()*6,c:rgbOf(i/44*330,85,60)});
+};
+DRAW.cell=(t,dt)=>{
+  const {gw,gh,img,cell}=S.L,d=img.data,m=S.p.length,P=[];
+  for(const q of S.sd){q.s+=q.v*dt;const f=((q.s%1)+1)%1*m,i=Math.floor(f),u=f-i,a=S.p[i],b=S.p[(i+1)%m];
+    const w=Math.sin(t*0.7+q.ph);P.push([(a[0]+(b[0]-a[0])*u+q.ox*w)/cell,(a[1]+(b[1]-a[1])*u+q.oy*w)/cell,q.c])}
+  let j=0;
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++,j+=4){
+    let d1=1e9,d2=1e9,k1=0;
+    for(let k=0;k<P.length;k++){const dx=x-P[k][0],dy=y-P[k][1],r=dx*dx+dy*dy;if(r<d1){d2=d1;d1=r;k1=k}else if(r<d2)d2=r}
+    const e=Math.max(0,1-(Math.sqrt(d2)-Math.sqrt(d1))/1.6),c=P[k1][2],core=d1<1.2?1:0;
+    const v=0.07+e*0.95;
+    d[j]=core?255:c[0]*v;d[j+1]=core?255:c[1]*v;d[j+2]=core?255:c[2]*v;d[j+3]=255;
+  }
+  blit(S.L);
 };
 
 // ---------- loop
