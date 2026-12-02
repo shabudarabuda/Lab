@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Форма</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#tabs{position:fixed;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 10px 8px 44px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;z-index:2;background:linear-gradient(#000 70%,rgba(0,0,0,0))}
+#tabs::-webkit-scrollbar{display:none}
+#tabs button{flex:none;background:none;border:0;color:#666;font:500 15px system-ui,sans-serif;padding:8px 10px;border-radius:18px}
+#tabs button.on{color:#fff;background:#1c1c1c}
+#info{position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));text-align:center;color:#6a6a6a;font:13px/1.45 system-ui,sans-serif;pointer-events:none;padding:0 28px;transition:opacity .4s}
+#tools{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;z-index:2}
+#tools button{background:#161616;border:1px solid #2a2a2a;color:#bbb;font:500 14px system-ui,sans-serif;padding:9px 16px;border-radius:20px}
+#tools button.on{background:#e9e9e9;color:#000;border-color:#e9e9e9}
+#back{position:fixed;left:8px;top:calc(12px + env(safe-area-inset-top));color:#444;text-decoration:none;font:18px system-ui;z-index:3;padding:6px}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="c"></canvas>
+<div id="tabs"></div>
+<div id="tools"></div>
+<div id="info"></div>
+<a id="back" href="../">←</a>
+<script>
+(()=>{
+const RU=/^(ru|uk|be)/i.test(navigator.language||'');
+// kind: 2d = 2D canvas, gl = WebGL solid; touch: draw | space | sculpt
+const MODES=[
+ {id:'lathe',kind:'2d',ru:['Объём','Линию вращают вокруг вертикальной оси — тело вращения, как на гончарном круге.'],en:['Volume','The line spun around a vertical axis — a solid of revolution.']},
+ {id:'grow', kind:'2d',ru:['Рост','Линия растёт, но не может пересечь себя — и сворачивается, как коралл или мозг.'],en:['Growth','The line grows but can\'t cross itself — so it folds like coral or a brain.']},
+ {id:'shell',kind:'gl',ru:['Ракушка','Рисунок — сечение раковины. Оно растёт и закручивается по логарифмической спирали.'],en:['Shell','The drawing is the shell\'s cross-section, growing along a logarithmic spiral.']},
+ {id:'flower',kind:'gl',ru:['Цветок','Рисунок — лепесток. Лепестки ложатся по золотому углу 137,5° и цветок распускается.'],en:['Flower','The drawing is a petal. Petals follow the golden angle 137.5° and the flower opens.']},
+ {id:'inflate',kind:'gl',ru:['Надувание','Нарисуй контур — он надувается, как воздушный шарик.'],en:['Inflate','Draw an outline — it inflates like a balloon.']},
+ {id:'clay', kind:'gl',touch:'sculpt',ru:['Глина','Веди пальцем по комку — вдавливай или вытягивай. Пока касаешься, он не крутится.'],en:['Clay','Drag on the lump to push in or pull out. It stops turning while you touch.']},
+ {id:'land', kind:'gl',ru:['Рельеф','Линия становится горным хребтом. Вокруг вырастают горы, долины и вода.'],en:['Land','The line becomes a mountain ridge, with valleys and water around it.']},
+ {id:'space',kind:'2d',touch:'space',ru:['В пространстве','Рисуй — пространство вращается, и линии ложатся в объём. Рисуй много раз.'],en:['In space','Draw — space keeps turning, so lines land in 3D. Draw many times.']},
+ {id:'tree3',kind:'2d',ru:['3D-дерево','Из рисунка в объёме растут ветви — к свободному пространству, не пересекаясь.'],en:['3D tree','Branches grow out of the drawing in 3D, reaching for free space.']},
+ {id:'tree', kind:'2d',ru:['Корни','Из рисунка прорастают ветви, как корни, деревья или жилки листа.'],en:['Roots','Branches sprout from the drawing like roots, trees or leaf veins.']},
+ {id:'skin', kind:'2d',ru:['Кожа','Реакция Тьюринга: из линии расползаются пятна или полосы, как на шкуре. Замкнутый контур — заполнится только он.'],en:['Skin','Turing reaction: spots or stripes spread from the line like animal skin. A closed outline fills only inside.']},
+ {id:'slime',kind:'2d',ru:['Слизевик','14 000 «клеток» ползают от рисунка и прокладывают живую сеть, как настоящий слизевик.'],en:['Slime','14,000 cells crawl out from the drawing and lay down a living network, like real slime mould.']},
+];
+const tabs=document.getElementById('tabs'),info=document.getElementById('info'),tools=document.getElementById('tools');
+let mode=0;
+MODES.forEach((m,i)=>{const b=document.createElement('button');b.textContent=(RU?m.ru:m.en)[0];b.onclick=()=>setMode(i);tabs.appendChild(b)});
+
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const glc=document.getElementById('gl');
+let gl=null;try{gl=glc.getContext('webgl',{antialias:true})}catch(e){}
+let W=0,H=0,DPR=1,CX=0,CY=0,TOP=56;
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,3);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  g.setTransform(DPR,0,0,DPR,0,0);
+  const gd=Math.min(DPR,2);glc.width=Math.round(W*gd);glc.height=Math.round(H*gd);
+  TOP=tabs.offsetHeight;CX=W/2;CY=TOP+(H-TOP)/2;
+  if(stroke)init();
+}
+
+// ---------- stroke helpers
+let stroke=null,drawing=null;
+function demo(){
+  const s=Math.min(W,H-TOP)*0.3,pts=[];
+  for(let i=0;i<=200;i++){const t=i/200*Math.PI*2;
+    pts.push([CX+s*Math.sin(t)*(1+0.35*Math.cos(3*t)),CY-s*0.9*Math.cos(t)*(1+0.25*Math.sin(2*t))+s*0.15*Math.sin(5*t)])}
+  return pts;
+}
+function resample(pts,N,closed){
+  const P=closed?pts.concat([pts[0]]):pts;
+  const L=[0];for(let i=1;i<P.length;i++)L.push(L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+  const tot=L[L.length-1]||1,out=[];let j=1;const M=closed?N:N-1;
+  for(let i=0;i<N;i++){const d=tot*i/M;while(j<P.length-1&&L[j]<d)j++;
+    const f=(d-L[j-1])/((L[j]-L[j-1])||1);out.push([P[j-1][0]+(P[j][0]-P[j-1][0])*f,P[j-1][1]+(P[j][1]-P[j-1][1])*f])}
+  return out;
+}
+function arcLen(p){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s}
+function centroid(p){let x=0,y=0;p.forEach(q=>{x+=q[0];y+=q[1]});return[x/p.length,y/p.length]}
+function inPoly(x,y,p){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];
+  if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function nearestOnPoly(x,y,p){let best=1e18,bx=0,by=0;
+  for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1;
+    let t=((x-a[0])*dx+(y-a[1])*dy)/l2;t=t<0?0:t>1?1:t;const px=a[0]+dx*t,py=a[1]+dy*t,d=(x-px)**2+(y-py)**2;
+    if(d<best){best=d;bx=px;by=py}}
+  return[bx,by,Math.sqrt(best)]}
+function isClosed(p){const ext=Math.max(...p.map(q=>Math.hypot(q[0]-p[0][0],q[1]-p[0][1])));
+  return Math.hypot(p[p.length-1][0]-p[0][0],p[p.length-1][1]-p[0][1])<ext*0.3}
+const hsl=(h,s,l,a)=>`hsla(${h},${s}%,${l}%,${a==null?1:a})`;
+function rgbOf(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l);
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return[f(0),f(8),f(4)]}
+function poly(pts){g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))}
+const smooth=x=>x<0?0:x>1?1:x*x*(3-2*x);
+
+// ---------- input
+let ptrDown=false;
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);ptrDown=true;info.style.opacity=0;
+  const tm=MODES[mode].touch||'draw';
+  if(tm==='sculpt'){sculpt(e.clientX,e.clientY,true);return}
+  if(tm==='space'){spaceStart(e.clientX,e.clientY);return}
+  drawing=[[e.clientX,e.clientY]];
+});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrDown)return;
+  const tm=MODES[mode].touch||'draw';
+  if(tm==='sculpt'){sculpt(e.clientX,e.clientY,false);return}
+  if(tm==='space'){spaceAdd(e.clientX,e.clientY);return}
+  if(!drawing)return;const l=drawing[drawing.length-1];
+  if(Math.hypot(e.clientX-l[0],e.clientY-l[1])>2)drawing.push([e.clientX,e.clientY]);
+});
+const up=()=>{
+  ptrDown=false;
+  if(!drawing)return;
+  if(drawing.length>4&&arcLen(drawing)>40){stroke=drawing;drawing=null;init()}else drawing=null;
+};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+function setMode(i){
+  mode=i;[...tabs.children].forEach((b,k)=>b.classList.toggle('on',k===i));
+  const m=MODES[i];
+  info.textContent=(RU?m.ru:m.en)[1]+(m.kind==='gl'&&!gl?(RU?' (WebGL недоступен)':' (WebGL unavailable)'):'');info.style.opacity=1;
+  clearTimeout(setMode.t);setMode.t=setTimeout(()=>info.style.opacity=0,6500);
+  glc.style.visibility=m.kind==='gl'?'visible':'hidden';
+  setTools();init();
+}
+function setTools(){
+  tools.innerHTML='';const id=MODES[mode].id;
+  const add=(ru,en,fn,on)=>{const b=document.createElement('button');b.textContent=RU?ru:en;if(on)b.className='on';b.onclick=fn;tools.appendChild(b);return b};
+  if(id==='clay'){
+    add('Давить','Push',()=>{clayPull=false;setTools()},!clayPull);
+    add('Тянуть','Pull',()=>{clayPull=true;setTools()},clayPull);
+    add('Заново','Reset',()=>{INIT.clay()});
+  }
+  if(id==='space')add('Очистить','Clear',()=>{spaceStrokes=[]});
+}
+function clear(){g.globalCompositeOperation='source-over';g.globalAlpha=1;
+  if(MODES[mode].kind==='gl')g.clearRect(0,0,W,H);else{g.fillStyle='#000';g.fillRect(0,0,W,H)}}
+
+let S={},T0=0;
+function init(){g.clearRect(0,0,W,H);clear();S={};T0=performance.now();if(MODES[mode].kind==='gl'&&!gl)return;INIT[MODES[mode].id]()}
+const INIT={},DRAW={};
+
+// =================================================================== WebGL
+const VS='attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mv;uniform mat4 pr;varying vec3 vn;varying vec3 vc;varying vec3 vp;'+
+ 'void main(){vec4 e=mv*vec4(p,1.0);vp=e.xyz;vn=(mv*vec4(n,0.0)).xyz;vc=c;gl_Position=pr*e;}';
+const FS='precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float sh;uniform float sp;'+
+ 'void main(){vec3 N=normalize(vn);vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;'+
+ 'vec3 L=normalize(vec3(0.45,0.75,0.55));vec3 L2=normalize(vec3(-0.6,-0.3,0.4));'+
+ 'float d=max(dot(N,L),0.0);float d2=max(dot(N,L2),0.0)*0.3;float s=pow(max(dot(N,normalize(L+V)),0.0),sh)*sp;'+
+ 'float r=pow(1.0-max(dot(N,V),0.0),3.0)*0.3;gl_FragColor=vec4(vc*(0.15+0.85*d+d2+r)+vec3(s),1.0);}';
+let prog=null,loc={};
+if(gl){
+  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){gl=null}
+  else{['p','n','c'].forEach(k=>loc[k]=gl.getAttribLocation(prog,k));['mv','pr','sh','sp'].forEach(k=>loc[k]=gl.getUniformLocation(prog,k))}
+}
+function mesh(){return{pb:gl.createBuffer(),nb:gl.createBuffer(),cb:gl.createBuffer(),ib:gl.createBuffer(),n:0}}
+function upload(m,P,N,C,I){
+  const A=gl.ARRAY_BUFFER;
+  if(P){gl.bindBuffer(A,m.pb);gl.bufferData(A,P,gl.DYNAMIC_DRAW)}
+  if(N){gl.bindBuffer(A,m.nb);gl.bufferData(A,N,gl.DYNAMIC_DRAW)}
+  if(C){gl.bindBuffer(A,m.cb);gl.bufferData(A,C,gl.STATIC_DRAW)}
+  if(I){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);m.n=I.length}
+}
+function calcNormals(P,I,N){
+  N=N||new Float32Array(P.length);N.fill(0);
+  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
+    const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    N[a]+=nx;N[a+1]+=ny;N[a+2]+=nz;N[b]+=nx;N[b+1]+=ny;N[b+2]+=nz;N[c]+=nx;N[c+1]+=ny;N[c+2]+=nz}
+  for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;N[i]/=l;N[i+1]/=l;N[i+2]/=l}
+  return N;
+}
+// column-major 4x4
+function mmul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s}return o}
+function persp(f,asp,n,fa){const t=1/Math.tan(f/2);let sx=t/asp,sy=t;if(asp<1){sx=t;sy=t*asp}return new Float32Array([sx,0,0,0,0,sy,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0])}
+function trans(x,y,z){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1])}
+function rotX(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1])}
+function rotY(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1])}
+function camera(dist,pitch,yaw,cx,cy,cz){
+  const pr=persp(0.75,W/H,0.05,1000);
+  const mv=mmul(trans(0,0,-dist),mmul(rotX(pitch),mmul(rotY(yaw),trans(-cx,-cy,-cz))));
+  return{pr,mv};
+}
+function glDraw(list,cam,shine,spec){
+  gl.viewport(0,0,glc.width,glc.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.useProgram(prog);
+  gl.uniformMatrix4fv(loc.mv,false,cam.mv);gl.uniformMatrix4fv(loc.pr,false,cam.pr);
+  gl.uniform1f(loc.sh,shine);gl.uniform1f(loc.sp,spec);
+  for(const [m,count] of list){
+    for(const [k,b] of [['p',m.pb],['n',m.nb],['c',m.cb]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(loc[k]);gl.vertexAttribPointer(loc[k],3,gl.FLOAT,false,0,0)}
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,count==null?m.n:count,gl.UNSIGNED_SHORT,0);
+  }
+}
+// grid fill of a polygon: interior grid points + boundary-snapped points; returns verts [x,y,d] and tris
+function fillMesh(pl,res){
+  let mnx=1e9,mny=1e9,mxx=-1e9,mxy=-1e9;pl.forEach(q=>{mnx=Math.min(mnx,q[0]);mxx=Math.max(mxx,q[0]);mny=Math.min(mny,q[1]);mxy=Math.max(mxy,q[1])});
+  const h=Math.max(mxx-mnx,mxy-mny)/res,nx=Math.ceil((mxx-mnx)/h)+2,ny=Math.ceil((mxy-mny)/h)+2,x0=mnx-h,y0=mny-h;
+  const ins=new Uint8Array((nx+1)*(ny+1)),id=new Int32Array((nx+1)*(ny+1)).fill(-1),V=[],T=[];
+  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)ins[j*(nx+1)+i]=inPoly(x0+i*h,y0+j*h,pl)?1:0;
+  const vid=(i,j)=>{const k=j*(nx+1)+i;if(id[k]<0){const x=x0+i*h,y=y0+j*h;
+    if(ins[k]){V.push([x,y,nearestOnPoly(x,y,pl)[2]])}else{const q=nearestOnPoly(x,y,pl);V.push([q[0],q[1],0])}id[k]=V.length-1}return id[k]};
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const a=j*(nx+1)+i,c=[ins[a],ins[a+1],ins[a+nx+1],ins[a+nx+2]];
+    if(!(c[0]||c[1]||c[2]||c[3]))continue;
+    const A=vid(i,j),B=vid(i+1,j),C=vid(i,j+1),D=vid(i+1,j+1);
+    if(c[0]||c[1]||c[2])T.push([A,B,C]);
+    if(c[1]||c[2]||c[3])T.push([B,D,C]);
+  }
+  return{V,T};
+}
+function sphere(nu,nv,r,cx,cy,cz,col){
+  const P=[],C=[],I=[];
+  for(let j=0;j<=nv;j++){const v=j/nv*Math.PI;for(let i=0;i<nu;i++){const u=i/nu*Math.PI*2;
+    P.push(cx+r*Math.sin(v)*Math.cos(u),cy+r*Math.cos(v),cz+r*Math.sin(v)*Math.sin(u));C.push(...(typeof col==='function'?col(i,j):col))}}
+  for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=j*nu+i,b=j*nu+(i+1)%nu,c=a+nu,d=b+nu;I.push(a,b,c,b,d,c)}
+  return{P:new Float32Array(P),C:new Float32Array(C),I:new Uint16Array(I)};
+}
+
+// ---------------- Ракушка (logarithmic spiral shell)
+INIT.shell=()=>{
+  const sec0=resample(stroke,64,true),[mx,my]=centroid(sec0);
+  const r=Math.max(...sec0.map(q=>Math.hypot(q[0]-mx,q[1]-my)))||1;
+  const sec=sec0.map(q=>[(q[0]-mx)/r,-(q[1]-my)/r]);
+  const NT=380,NS=64,turns=4.2,b=0.15,TH=turns*Math.PI*2,R0=1.2,Hh=1.9;
+  const P=new Float32Array(NT*NS*3),C=new Float32Array(NT*NS*3),I=[];
+  const hue=20+Math.random()*40,c1=rgbOf(hue,45,82),c2=rgbOf(hue+10,60,32);
+  for(let i=0;i<NT;i++){
+    const th=i/(NT-1)*TH,e=Math.exp(b*th),co=Math.cos(th),si=Math.sin(th);
+    for(let j=0;j<NS;j++){
+      const [u,v]=sec[j],k=(i*NS+j)*3,sc=e*0.92;
+      P[k]=e*R0*co+sc*u*co;P[k+1]=-e*Hh+sc*v;P[k+2]=e*R0*si+sc*u*si;
+      const band=0.5+0.5*Math.sin(th*7+Math.sin(j/NS*Math.PI*2*3)*0.8),f=Math.pow(band,3)*0.85;
+      for(let q=0;q<3;q++)C[k+q]=c1[q]*(1-f)+c2[q]*f;
+    }
+  }
+  for(let i=0;i<NT-1;i++)for(let j=0;j<NS;j++){const a=i*NS+j,bb=i*NS+(j+1)%NS,c=a+NS,d=bb+NS;I.push(a,bb,c,bb,d,c)}
+  const Iu=new Uint16Array(I);
+  S.m=mesh();upload(S.m,P,calcNormals(P,Iu),C,Iu);
+  Object.assign(S,{NT,NS,b,TH,R0,Hh,view:0.05});
+};
+DRAW.shell=(t,dt)=>{
+  clear();
+  const gr=Math.min(1,0.04+t/11),i=Math.max(2,Math.floor(gr*(S.NT-1)));
+  const th=i/(S.NT-1)*S.TH,e=Math.exp(S.b*th);
+  S.view+=(e-S.view)*(1-Math.exp(-3*dt));const v=S.view;
+  const cam=camera(v*(S.R0+1)*2.3,0.5,t*0.3,0,-v*S.Hh*0.55,0);
+  glDraw([[S.m,(i-1)*S.NS*6]],cam,40,0.35);
+};
+
+// ---------------- Цветок (phyllotaxis bloom)
+INIT.flower=()=>{
+  const pl0=resample(stroke,90,true).map(q=>[q[0],-q[1]]);
+  let bi=0;pl0.forEach((q,i)=>{if(q[1]<pl0[bi][1])bi=i});
+  const base=pl0[bi],cen=centroid(pl0),ax=Math.atan2(cen[0]-base[0],cen[1]-base[1]);
+  const co=Math.cos(ax),si=Math.sin(ax);
+  let pl=pl0.map(q=>{const x=q[0]-base[0],y=q[1]-base[1];return[x*co-y*si,x*si+y*co]});
+  const len=Math.max(...pl.map(q=>q[1]))||1;pl=pl.map(q=>[q[0]/len,q[1]/len]);
+  const fm=fillMesh(pl,20);
+  const NP=26,nv=fm.V.length;
+  if(NP*nv>60000){fm.V.length=0}
+  const C=new Float32Array(NP*nv*3),I=[];const hue=Math.random()*360;
+  for(let k=0;k<NP;k++){const q=k/(NP-1);
+    fm.V.forEach((p,j)=>{const y=Math.max(0,Math.min(1,p[1])),c=rgbOf((hue+q*25-y*15+360)%360,75,30+y*40+q*6);
+      C.set(c,(k*nv+j)*3)});
+    fm.T.forEach(tr=>I.push(k*nv+tr[0],k*nv+tr[1],k*nv+tr[2]));
+  }
+  S.I=new Uint16Array(I);S.C=C;S.V=fm.V;S.NP=NP;S.nv=nv;S.P=new Float32Array(NP*nv*3);S.N=new Float32Array(NP*nv*3);
+  S.m=mesh();upload(S.m,null,null,C,S.I);
+  const sp=sphere(28,16,0.11,0,0.05,0,(i,j)=>{const c=rgbOf(45,90,(i+j)%2?55:30);return c});
+  S.c=mesh();upload(S.c,sp.P,calcNormals(sp.P,sp.I),sp.C,sp.I);
+};
+DRAW.flower=(t)=>{
+  clear();
+  const {NP,nv,V,P}=S;
+  for(let k=0;k<NP;k++){
+    const q=k/(NP-1),az=k*2.39996,ra=[Math.cos(az),Math.sin(az)];
+    const B=smooth((t-0.3-(1-q)*2.2)/5),br=1+0.02*Math.sin(t*1.3+k);
+    const size=(0.42+0.68*q)*br,tilt=(0.1+0.08*q)*(1-B)+(0.3+1.3*q)*B,bend=(0.1+0.9*q)*B,r0=0.06+0.05*q;
+    const a=tilt,bb=bend;
+    for(let j=0;j<nv;j++){
+      const x=V[j][0],y=V[j][1];
+      let rho,hh;
+      if(Math.abs(bb)<1e-3){rho=y*Math.sin(a);hh=y*Math.cos(a)}else{rho=(Math.cos(a)-Math.cos(a+bb*y))/bb;hh=(Math.sin(a+bb*y)-Math.sin(a))/bb}
+      const ph=a+bb*y,cup=-0.45*x*x*(0.4+B);
+      const R=r0+size*rho+Math.cos(ph)*cup*size,Y=size*hh-Math.sin(ph)*cup*size,Tt=x*size;
+      const o=(k*nv+j)*3;
+      P[o]=ra[0]*R-ra[1]*Tt;P[o+1]=Y;P[o+2]=ra[1]*R+ra[0]*Tt;
+    }
+  }
+  upload(S.m,P,calcNormals(P,S.I,S.N));
+  const cam=camera(3.2,0.62,t*0.22,0,0.3,0);
+  glDraw([[S.m],[S.c]],cam,22,0.18);
+};
+
+// ---------------- Надувание (inflate)
+INIT.inflate=()=>{
+  const pl0=resample(stroke,140,true),[mx,my]=centroid(pl0);
+  const r=Math.max(...pl0.map(q=>Math.hypot(q[0]-mx,q[1]-my)))||1;
+  const pl=pl0.map(q=>[(q[0]-mx)/r,-(q[1]-my)/r]);
+  const fm=fillMesh(pl,60),n=fm.V.length;
+  const dmax=Math.max(...fm.V.map(v=>v[2]))||1;
+  S.z=new Float32Array(n*2);S.base=new Float32Array(n*2*3);
+  const C=new Float32Array(n*2*3),I=[];
+  const hue=Math.random()*360;
+  fm.V.forEach((v,i)=>{const f=1-v[2]/dmax,z=dmax*1.0*Math.sqrt(Math.max(0,1-f*f));
+    S.z[i]=z;S.z[i+n]=-z;
+    S.base.set([v[0],v[1],0],i*3);S.base.set([v[0],v[1],0],(i+n)*3);
+    const c=rgbOf(hue,80,55);C.set(c,i*3);C.set(c,(i+n)*3)});
+  fm.T.forEach(([a,b,c])=>{I.push(a,b,c,c+n,b+n,a+n)});
+  S.I=new Uint16Array(I);S.n=n;S.P=new Float32Array(n*2*3);S.N=new Float32Array(n*2*3);
+  S.m=mesh();upload(S.m,null,null,C,S.I);
+};
+DRAW.inflate=(t)=>{
+  clear();
+  const a=t<0.2?0:1-Math.exp(-(t-0.2)*2.6)*Math.cos((t-0.2)*8),br=1+0.015*Math.sin(t*1.6);
+  const P=S.P;for(let i=0;i<S.n*2;i++){P[i*3]=S.base[i*3];P[i*3+1]=S.base[i*3+1];P[i*3+2]=S.z[i]*a*br}
+  upload(S.m,P,calcNormals(P,S.I,S.N));
+  const cam=camera(2.9,0.15*Math.sin(t*0.4),Math.sin(t*0.35)*0.9,0,0,0);
+  glDraw([[S.m]],cam,70,0.55);
+};
+
+// ---------------- Глина (sculpt)
+let clayPull=false;
+INIT.clay=()=>{
+  const nu=84,nv=60,sp=sphere(nu,nv,1,0,0,0,[0.72,0.38,0.24]);
+  for(let i=0;i<sp.P.length;i+=3){const x=sp.P[i],y=sp.P[i+1],z=sp.P[i+2],k=1+0.05*Math.sin(x*3.1+y*2)*Math.cos(z*2.7-y);sp.P[i]*=k;sp.P[i+1]*=k*1.05;sp.P[i+2]*=k}
+  S.P=sp.P;S.I=sp.I;S.nu=nu;S.nv=nv;S.N=calcNormals(S.P,S.I);
+  S.m=mesh();upload(S.m,S.P,S.N,sp.C,S.I);S.yaw=0;S.dirty=false;S.last=null;
+};
+function sculpt(x,y,first){
+  if(!S.P||MODES[mode].id!=='clay')return;
+  if(!first&&S.last&&Math.hypot(x-S.last[0],y-S.last[1])<3)return;S.last=[x,y];
+  const cam=S.cam;if(!cam)return;
+  const mvp=mmul(cam.pr,cam.mv),mv=cam.mv,P=S.P,N=S.N,R=Math.min(W,H)*0.085,hit=[];
+  for(let i=0;i<P.length;i+=3){
+    const nz=mv[2]*N[i]+mv[6]*N[i+1]+mv[10]*N[i+2];if(nz<0.05)continue;
+    const cx=mvp[0]*P[i]+mvp[4]*P[i+1]+mvp[8]*P[i+2]+mvp[12],cy=mvp[1]*P[i]+mvp[5]*P[i+1]+mvp[9]*P[i+2]+mvp[13],cw=mvp[3]*P[i]+mvp[7]*P[i+1]+mvp[11]*P[i+2]+mvp[15];
+    const sx=(cx/cw*0.5+0.5)*W,sy=(1-(cy/cw*0.5+0.5))*H,d=Math.hypot(sx-x,sy-y);
+    if(d<R*1.4)hit.push([i/3,d]);
+  }
+  const s=(clayPull?1:-1)*0.028;
+  for(const [v,d] of hit){if(d>=R)continue;const f=Math.pow(1-(d/R)**2,2)*s;P[v*3]+=N[v*3]*f;P[v*3+1]+=N[v*3+1]*f;P[v*3+2]+=N[v*3+2]*f}
+  const nu=S.nu,nv=S.nv;
+  for(const [v] of hit){const i=v%nu,j=Math.floor(v/nu);if(j<=0||j>=nv)continue;
+    const nb=[j*nu+(i+1)%nu,j*nu+(i-1+nu)%nu,(j-1)*nu+i,(j+1)*nu+i];
+    for(let c=0;c<3;c++){let a=0;for(const q of nb)a+=P[q*3+c];P[v*3+c]=P[v*3+c]*0.75+a/4*0.25}}
+  S.dirty=true;
+}
+DRAW.clay=(t,dt)=>{
+  clear();
+  if(!ptrDown)S.yaw+=dt*0.28;
+  if(S.dirty){calcNormals(S.P,S.I,S.N);upload(S.m,S.P,S.N);S.dirty=false}
+  S.cam=camera(3.3,0.28,S.yaw,0,0,0);
+  glDraw([[S.m]],S.cam,8,0.06);
+};
+
+// ---------------- Рельеф (terrain)
+function hash2(x,y){let h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967295}
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash2(xi,yi),b=hash2(xi+1,yi),c=hash2(xi,yi+1),d=hash2(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+function fbm(x,y){let s=0,a=0.5,f=1;for(let o=0;o<6;o++){s+=a*vnoise(x*f+o*17.3,y*f-o*9.1);f*=2.03;a*=0.5}return s}
+INIT.land=()=>{
+  const N=128,Sc=Math.min(W,H-TOP)*0.42,seed=Math.random()*100;
+  const ln=resample(stroke,140,false).map(q=>[(q[0]-CX)/Sc,(q[1]-CY)/Sc]);
+  const hgt=new Float32Array(N*N);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const x=-1.15+2.3*i/(N-1),z=-1.15+2.3*j/(N-1);
+    let d=1e9;for(let k=1;k<ln.length;k++){const a=ln[k-1],b=ln[k],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1;
+      let tt=((x-a[0])*dx+(z-a[1])*dz)/l2;tt=tt<0?0:tt>1?1:tt;const ex=x-a[0]-dx*tt,ez=z-a[1]-dz*tt;d=Math.min(d,ex*ex+ez*ez)}
+    d=Math.sqrt(d);
+    const n=fbm(x*2.2+seed,z*2.2),ridge=Math.exp(-((d/0.16)**2)),near=Math.exp(-((d/0.42)**2));
+    const edge=Math.max(0,1-Math.max(Math.abs(x),Math.abs(z))/1.15);
+    hgt[j*N+i]=(0.42*ridge*(0.6+0.8*n)+(n-0.45)*(0.18+0.55*near)-0.06)*Math.min(1,edge*4)-0.04*(1-Math.min(1,edge*4));
+  }
+  const P=new Float32Array(N*N*3),C=new Float32Array(N*N*3),I=[];
+  const col=(h,slope)=>{
+    if(h<=0)return[0.1,0.28+h*0.6,0.5+h*0.8];
+    if(h<0.025)return[0.78,0.7,0.5];
+    if(slope>0.9&&h<0.4)return[0.42,0.37,0.32];
+    if(h<0.2)return[0.2+h*0.6,0.45-h*0.4,0.18];
+    if(h<0.36)return[0.45,0.4,0.34];
+    return[0.95,0.95,0.97];
+  };
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,h=hgt[k];
+    const sx=(hgt[j*N+Math.min(N-1,i+1)]-hgt[j*N+Math.max(0,i-1)])*N/4.6,sz=(hgt[Math.min(N-1,j+1)*N+i]-hgt[Math.max(0,j-1)*N+i])*N/4.6;
+    P.set([-1.15+2.3*i/(N-1),Math.max(h,0),-1.15+2.3*j/(N-1)],k*3);C.set(col(h,Math.hypot(sx,sz)),k*3)}
+  for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){const a=j*N+i;I.push(a,a+N,a+1,a+1,a+N,a+N+1)}
+  S.I=new Uint16Array(I);S.base=P.slice();S.P=P;S.N=new Float32Array(P.length);
+  S.m=mesh();upload(S.m,null,null,C,S.I);S.done=false;
+};
+DRAW.land=(t)=>{
+  clear();
+  if(!S.done){const r=smooth(t/3.5);for(let i=1;i<S.P.length;i+=3)S.P[i]=S.base[i]*r;
+    upload(S.m,S.P,calcNormals(S.P,S.I,S.N));if(r>=1)S.done=true}
+  const cam=camera(2.75,0.62,t*0.12,0,0.05,0);
+  glDraw([[S.m]],cam,16,0.06);
+};
+
+// =================================================================== 2D-projected 3D
+function rot3(x,y,z,yaw,pitch){
+  const c=Math.cos(yaw),s=Math.sin(yaw),x1=x*c+z*s,z1=-x*s+z*c;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch);return[x1,y*cp-z1*sp,y*sp+z1*cp];
+}
+function proj(v){const F=Math.min(W,H)*2.2,s=F/(F-v[2]);return[CX+v[0]*s,CY-v[1]*s,s]}
+
+// ---------------- В пространстве (draw in turning space)
+let spaceStrokes=[],spaceCur=null;
+const spaceRot=()=>{const t=(performance.now()-T0)/1000;return[t*0.38,0.28*Math.sin(t*0.21)]};
+function toWorld(x,y){
+  const [yaw,pitch]=spaceRot(),cx=x-CX,cy=-(y-CY);
+  const cp=Math.cos(-pitch),sp=Math.sin(-pitch),y1=cy*cp,z1=cy*sp;
+  const c=Math.cos(-yaw),s=Math.sin(-yaw);return[cx*c+z1*s,y1,-cx*s+z1*c];
+}
+function spaceStart(x,y){spaceCur={h:(spaceStrokes.length*47+190)%360,p:[toWorld(x,y)],last:[x,y]};spaceStrokes.push(spaceCur)}
+function spaceAdd(x,y){if(!spaceCur)return;if(Math.hypot(x-spaceCur.last[0],y-spaceCur.last[1])<3)return;spaceCur.last=[x,y];spaceCur.p.push(toWorld(x,y))}
+INIT.space=()=>{};
+DRAW.space=()=>{
+  clear();if(!ptrDown)spaceCur=null;
+  const [yaw,pitch]=spaceRot();
+  g.lineCap='round';g.globalCompositeOperation='lighter';
+  // faint axis cross for orientation
+  g.globalAlpha=0.12;g.strokeStyle='#fff';g.lineWidth=1;
+  for(const a of [[1,0,0],[0,1,0],[0,0,1]]){const L=Math.min(W,H)*0.35,p=proj(rot3(-a[0]*L,-a[1]*L,-a[2]*L,yaw,pitch)),q=proj(rot3(a[0]*L,a[1]*L,a[2]*L,yaw,pitch));g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()}
+  for(const st of spaceStrokes){
+    let prev=null;
+    for(const w of st.p){
+      const v=rot3(w[0],w[1],w[2],yaw,pitch),p=proj(v);
+      if(prev){const z=(v[2]+prev[3])/2,k=Math.max(0.15,Math.min(1,0.6+z/(Math.min(W,H)*0.8)));
+        g.globalAlpha=k;g.lineWidth=2.6*p[2];g.strokeStyle=hsl(st.h,85,45+k*25);
+        g.beginPath();g.moveTo(prev[0],prev[1]);g.lineTo(p[0],p[1]);g.stroke()}
+      prev=[p[0],p[1],p[2],v[2]];
+    }
+  }
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+  if(!spaceStrokes.length){g.fillStyle='#555';g.font='14px system-ui';g.textAlign='center';g.fillText(RU?'рисуй пальцем':'draw with your finger',CX,CY)}
+};
+
+// ---------------- space colonization (2D and 3D)
+function SCnew(dim,base,attr,Di,step,kill,maxN){
+  const s={dim,Di,step,kill,maxN,X:[],Y:[],Z:[],P:[],D:[],A:attr,alive:new Uint8Array(attr.length).fill(1),hash:new Map(),done:false,base:base.length};
+  base.forEach(p=>scAdd(s,p[0],p[1],p[2]||0,-1));
+  return s;
+}
+const scKey=(cx,cy,cz)=>((cx+600)*1201+(cy+600))*1201+(cz+600);
+function scAdd(s,x,y,z,par){
+  const i=s.X.length;s.X.push(x);s.Y.push(y);s.Z.push(z);s.P.push(par);s.D.push(0);
+  const k=scKey(Math.floor(x/s.Di),Math.floor(y/s.Di),s.dim===3?Math.floor(z/s.Di):0);let c=s.hash.get(k);if(!c)s.hash.set(k,c=[]);c.push(i);
+  let p=par;while(p>=0){s.D[p]++;p=s.P[p]}
+}
+function SCstep(s){
+  if(s.done)return;
+  const acc=new Map(),Di2=s.Di*s.Di,k2=s.kill*s.kill,zr=s.dim===3?1:0;
+  for(let a=0;a<s.A.length;a++){if(!s.alive[a])continue;
+    const [ax,ay,az]=s.A[a],cx=Math.floor(ax/s.Di),cy=Math.floor(ay/s.Di),cz=s.dim===3?Math.floor(az/s.Di):0;
+    let best=-1,bd=Di2;
+    for(let dz=-zr;dz<=zr;dz++)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const c=s.hash.get(scKey(cx+dx,cy+dy,cz+dz));if(!c)continue;
+      for(const i of c){const ex=ax-s.X[i],ey=ay-s.Y[i],ez=az-s.Z[i],d=ex*ex+ey*ey+ez*ez;if(d<bd){bd=d;best=i}}}
+    if(best<0)continue;
+    if(bd<k2){s.alive[a]=0;continue}
+    const d=Math.sqrt(bd);let v=acc.get(best);if(!v)acc.set(best,v=[0,0,0]);
+    v[0]+=(ax-s.X[best])/d;v[1]+=(ay-s.Y[best])/d;v[2]+=(az-s.Z[best])/d;
+  }
+  if(!acc.size||s.X.length>s.maxN){s.done=true;return}
+  for(const [i,v] of acc){const L=Math.hypot(v[0],v[1],v[2]);if(L<0.2)continue;
+    const j=s.step*0.15;
+    scAdd(s,s.X[i]+v[0]/L*s.step+(Math.random()-.5)*j,s.Y[i]+v[1]/L*s.step+(Math.random()-.5)*j,s.dim===3?s.Z[i]+v[2]/L*s.step+(Math.random()-.5)*j:0,i)}
+}
+
+// ---------------- Корни (2D tree)
+INIT.tree=()=>{
+  const base=resample(stroke,Math.max(8,Math.floor(arcLen(stroke)/10)),false),A=[];
+  for(let i=0;i<1700;i++)A.push([Math.random()*W,TOP+20+Math.random()*(H-TOP-40),0]);
+  S.sc=SCnew(2,base,A,85,5,9,9000);S.base=base;
+};
+DRAW.tree=(t)=>{
+  for(let k=0;k<3;k++)SCstep(S.sc);
+  clear();const s=S.sc;g.lineCap='round';
+  const buckets=new Map();
+  for(let i=s.base;i<s.X.length;i++){const p=s.P[i];const w=Math.min(10,0.5+Math.sqrt(s.D[i]+1)*0.42),b=Math.round(w*3);
+    let path=buckets.get(b);if(!path)buckets.set(b,path=new Path2D());path.moveTo(s.X[p],s.Y[p]);path.lineTo(s.X[i],s.Y[i])}
+  for(const [b,path] of buckets){const w=b/3;g.lineWidth=w;g.strokeStyle=hsl(35,40,Math.max(45,85-w*4));g.stroke(path)}
+  g.lineWidth=Math.min(12,2+Math.sqrt(s.X.length)*0.06);g.strokeStyle=hsl(35,40,50);g.lineJoin='round';poly(S.base);g.stroke();
+};
+
+// ---------------- 3D-дерево
+INIT.tree3=()=>{
+  const base=resample(stroke,Math.max(8,Math.floor(arcLen(stroke)/11)),false).map(q=>[q[0]-CX,-(q[1]-CY),0]);
+  const R=Math.min(W,H-TOP)*0.46,A=[];
+  while(A.length<2200){const x=(Math.random()*2-1)*R,y=(Math.random()*2-1)*R,z=(Math.random()*2-1)*R;if(x*x+y*y+z*z<R*R)A.push([x,y,z])}
+  S.sc=SCnew(3,base,A,90,6,11,9000);S.base=base;
+};
+DRAW.tree3=(t)=>{
+  for(let k=0;k<2;k++)SCstep(S.sc);
+  clear();const s=S.sc,yaw=t*0.3,pitch=0.25;g.lineCap='round';
+  const P=s.X.map((x,i)=>{const v=rot3(x,s.Y[i],s.Z[i],yaw,pitch),p=proj(v);return[p[0],p[1],p[2],v[2]]});
+  const Rr=Math.min(W,H)*0.46,buckets=new Map();
+  for(let i=s.base;i<s.X.length;i++){const p=s.P[i],a=P[p],b=P[i];
+    const w=Math.min(9,0.45+Math.sqrt(s.D[i]+1)*0.38)*b[2],dk=Math.max(0,Math.min(1,0.55+b[3]/(Rr*1.6)));
+    const key=Math.round(w*2)*10+Math.round(dk*9);let path=buckets.get(key);if(!path)buckets.set(key,path=new Path2D());
+    path.moveTo(a[0],a[1]);path.lineTo(b[0],b[1])}
+  for(const [key,path] of buckets){const w=Math.floor(key/10)/2,dk=(key%10)/9;g.lineWidth=Math.max(0.5,w);g.strokeStyle=hsl(30+dk*10,35,25+dk*55);g.stroke(path)}
+  if(s.done){g.fillStyle=hsl(110,60,55,0.8);for(let i=s.base;i<s.X.length;i++)if(s.D[i]===0){const p=P[i];g.fillRect(p[0]-1.5*p[2],p[1]-1.5*p[2],3*p[2],3*p[2])}}
+  g.lineWidth=4;g.strokeStyle=hsl(30,35,50);g.lineJoin='round';
+  g.beginPath();for(let i=0;i<s.base;i++){const p=P[i];i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}g.stroke();
+};
+
+// ---------------- low-res field helpers
+function lowres(cell){const gw=Math.ceil(W/cell),gh=Math.ceil(H/cell),c=document.createElement('canvas');c.width=gw;c.height=gh;const x=c.getContext('2d');return{gw,gh,c,x,img:x.createImageData(gw,gh),cell}}
+function blit(L){L.x.putImageData(L.img,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.drawImage(L.c,0,0,L.gw*L.cell,L.gh*L.cell)}
+
+// ---------------- Кожа (Gray–Scott reaction–diffusion)
+let skinVar=0;
+INIT.skin=()=>{
+  const L=lowres(3);S.L=L;const n=L.gw*L.gh;
+  S.A=new Float32Array(n).fill(1);S.B=new Float32Array(n);S.A2=new Float32Array(n);S.B2=new Float32Array(n);S.M=new Uint8Array(n);
+  const closed=isClosed(stroke),pl=resample(stroke,160,true);
+  for(let y=1;y<L.gh-1;y++)for(let x=1;x<L.gw-1;x++){const px=x*3,py=y*3;S.M[y*L.gw+x]=py>TOP-10&&(!closed||inPoly(px,py,pl))?1:0}
+  for(const q of resample(stroke,Math.floor(arcLen(stroke)/2),false)){const cx=Math.round(q[0]/3),cy=Math.round(q[1]/3);
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const i=(cy+dy)*L.gw+cx+dx;if(i>0&&i<n&&S.M[i]){S.B[i]=1;S.A[i]=0.5}}}
+  if(closed){for(let s=0;s<40;s++){const x=1+Math.floor(Math.random()*(L.gw-2)),y=1+Math.floor(Math.random()*(L.gh-2)),i=y*L.gw+x;
+    if(S.M[i])for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){S.B[i+dy*L.gw+dx]=1;S.A[i+dy*L.gw+dx]=0.5}}}
+  const v=skinVar++%3;
+  S.F=[0.0367,0.0545,0.03][v];S.K=[0.0649,0.062,0.057][v];
+  S.c1=[[236,196,128],[240,236,226],[214,170,110]][v];S.c2=[[52,28,14],[18,16,16],[70,40,20]][v];
+};
+DRAW.skin=()=>{
+  const {gw,gh,img}=S.L,d=img.data,F=S.F,K=S.K,M=S.M;
+  for(let it=0;it<22;it++){
+    const A=S.A,B=S.B,A2=S.A2,B2=S.B2;
+    for(let y=1;y<gh-1;y++){const r=y*gw;for(let x=1;x<gw-1;x++){const i=r+x;
+      if(!M[i]){A2[i]=1;B2[i]=0;continue}
+      const a=A[i],b=B[i];
+      const la=(A[i-1]+A[i+1]+A[i-gw]+A[i+gw])*0.2+(A[i-gw-1]+A[i-gw+1]+A[i+gw-1]+A[i+gw+1])*0.05-a;
+      const lb=(B[i-1]+B[i+1]+B[i-gw]+B[i+gw])*0.2+(B[i-gw-1]+B[i-gw+1]+B[i+gw-1]+B[i+gw+1])*0.05-b;
+      const abb=a*b*b;A2[i]=a+la-abb+F*(1-a);B2[i]=b+0.5*lb+abb-(K+F)*b}}
+    S.A=A2;S.B=B2;S.A2=A;S.B2=B;
+  }
+  const A=S.A,B=S.B,c1=S.c1,c2=S.c2;
+  for(let i=0,j=0;i<A.length;i++,j+=4){
+    if(!M[i]){d[j]=d[j+1]=d[j+2]=0;d[j+3]=255;continue}
+    let v=(A[i]-B[i]-0.2)*1.6;v=v<0?0:v>1?1:v;
+    d[j]=c2[0]+(c1[0]-c2[0])*v;d[j+1]=c2[1]+(c1[1]-c2[1])*v;d[j+2]=c2[2]+(c1[2]-c2[2])*v;d[j+3]=255;
+  }
+  blit(S.L);
+};
+
+// ---------------- Слизевик (Physarum)
+INIT.slime=()=>{
+  const L=lowres(2);S.L=L;const n=L.gw*L.gh;S.T=new Float32Array(n);S.T2=new Float32Array(n);
+  const pts=resample(stroke,Math.floor(arcLen(stroke)/2),false);
+  S.food=[...new Set(pts.map(q=>Math.round(q[1]/2)*L.gw+Math.round(q[0]/2)).filter(i=>i>0&&i<n))];
+  const Na=14000;S.ag=new Float32Array(Na*3);
+  for(let a=0;a<Na;a++){const q=pts[Math.floor(Math.random()*pts.length)];S.ag[a*3]=q[0]/2;S.ag[a*3+1]=q[1]/2;S.ag[a*3+2]=Math.random()*Math.PI*2}
+};
+DRAW.slime=()=>{
+  const {gw,gh,img}=S.L,d=img.data,T=S.T,ag=S.ag,SD=9,SA=0.45,RA=0.38,top=Math.ceil(TOP/2);
+  const at=(x,y)=>{x|=0;y|=0;return x<0||y<0||x>=gw||y>=gh?0:T[y*gw+x]};
+  for(let a=0;a<ag.length;a+=3){
+    let x=ag[a],y=ag[a+1],h=ag[a+2];
+    const f=at(x+Math.cos(h)*SD,y+Math.sin(h)*SD),fl=at(x+Math.cos(h-SA)*SD,y+Math.sin(h-SA)*SD),fr=at(x+Math.cos(h+SA)*SD,y+Math.sin(h+SA)*SD);
+    if(f>fl&&f>fr){}else if(f<fl&&f<fr)h+=(Math.random()<.5?-1:1)*RA;else if(fl>fr)h-=RA;else if(fr>fl)h+=RA;
+    x+=Math.cos(h);y+=Math.sin(h);
+    if(x<1||x>gw-2||y<top||y>gh-2){x=Math.min(gw-2,Math.max(1,x));y=Math.min(gh-2,Math.max(top,y));h=Math.random()*Math.PI*2}
+    ag[a]=x;ag[a+1]=y;ag[a+2]=h;T[(y|0)*gw+(x|0)]+=1;
+  }
+  for(const i of S.food)T[i]+=3;
+  const T2=S.T2;
+  for(let y=1;y<gh-1;y++){const r=y*gw;for(let x=1;x<gw-1;x++){const i=r+x;
+    T2[i]=(T[i]+T[i-1]+T[i+1]+T[i-gw]+T[i+gw]+T[i-gw-1]+T[i-gw+1]+T[i+gw-1]+T[i+gw+1])*0.1}}
+  S.T=T2;S.T2=T;
+  const Tn=S.T;
+  for(let i=0,j=0;i<Tn.length;i++,j+=4){const v=1-Math.exp(-Tn[i]*0.18);
+    d[j]=255*Math.min(1,v*1.1);d[j+1]=205*v;d[j+2]=60*v*v;d[j+3]=255}
+  blit(S.L);
+};
+
+// ---------------- Объём (lathe) — as before
+INIT.lathe=()=>{
+  const p=resample(stroke,90,false),ys=p.map(q=>q[1]),ym=(Math.min(...ys)+Math.max(...ys))/2;
+  S.prof=p.map(([x,y])=>[Math.abs(x-CX),y-ym]);
+  const sz=Math.max(...S.prof.map(q=>Math.max(q[0],Math.abs(q[1]))));S.fit=Math.min(1.25,Math.min(W,H-TOP)*0.42/(sz||1));
+};
+DRAW.lathe=(t)=>{
+  clear();
+  const yaw=t*0.45,pitch=0.32+0.22*Math.sin(t*0.27),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const f=S.fit,cam=Math.min(W,H)*1.6;
+  const pj=(r,y,phi)=>{let x=r*Math.cos(phi)*f,z=r*Math.sin(phi)*f;y*=f;const x1=x*cy+z*sy,z1=-x*sy+z*cy,y2=y*cp-z1*sp,z2=y*sp+z1*cp,s=cam/(cam+z2);return[CX+x1*s,CY+y2*s,z2]};
+  const R=Math.max(...S.prof.map(q=>q[0]))*f||1;
+  g.globalCompositeOperation='lighter';g.lineWidth=1;const M=44;
+  for(let m=0;m<M;m++){const phi=m/M*Math.PI*2;g.beginPath();let zs=0;
+    S.prof.forEach((q,i)=>{const p=pj(q[0],q[1],phi);zs+=p[2];i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});
+    const d=zs/S.prof.length/R;g.globalAlpha=0.55-0.38*d;g.strokeStyle=hsl(190+m/M*80,80,62);g.stroke()}
+  for(let i=0;i<S.prof.length;i+=5){const q=S.prof[i];g.beginPath();
+    for(let k=0;k<=72;k++){const p=pj(q[0],q[1],k/72*Math.PI*2);k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}
+    g.globalAlpha=0.28;g.strokeStyle=hsl(30,90,65);g.stroke()}
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+};
+
+// ---------------- Рост (differential growth) — as before
+INIT.grow=()=>{S.D=7;S.N=resample(stroke,Math.max(12,Math.floor(arcLen(stroke)/7)),false).map(q=>[q[0],q[1]])};
+function growStep(){
+  const N=S.N,n=N.length,D=S.D,R=D*2.3,R2=R*R,cs=R,H2=new Map();
+  for(let i=0;i<n;i++){const k=Math.floor(N[i][0]/cs)+Math.floor(N[i][1]/cs)*4096;let c=H2.get(k);if(!c)H2.set(k,c=[]);c.push(i)}
+  const F=new Float32Array(n*2);
+  for(let i=0;i<n;i++){
+    const p=N[i],gx=Math.floor(p[0]/cs),gy=Math.floor(p[1]/cs);
+    for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const c=H2.get(gx+ox+(gy+oy)*4096);if(!c)continue;
+      for(const j of c){if(Math.abs(i-j)<2)continue;const dx=p[0]-N[j][0],dy=p[1]-N[j][1],r2=dx*dx+dy*dy;
+        if(r2<R2&&r2>0.01){const r=Math.sqrt(r2),f=(R-r)/R*0.55;F[i*2]+=dx/r*f;F[i*2+1]+=dy/r*f}}}
+    if(i>0&&i<n-1){F[i*2]+=((N[i-1][0]+N[i+1][0])/2-p[0])*0.35;F[i*2+1]+=((N[i-1][1]+N[i+1][1])/2-p[1])*0.35}
+    const m=24;if(p[0]<m)F[i*2]+=0.6;if(p[0]>W-m)F[i*2]-=0.6;if(p[1]<TOP+m)F[i*2+1]+=0.6;if(p[1]>H-m)F[i*2+1]-=0.6;
+  }
+  for(let i=0;i<n;i++){N[i][0]+=F[i*2]+(Math.random()-.5)*0.25;N[i][1]+=F[i*2+1]+(Math.random()-.5)*0.25}
+  if(n<2600){const out=[N[0]];
+    for(let i=1;i<n;i++){const a=N[i-1],b=N[i];if(Math.hypot(b[0]-a[0],b[1]-a[1])>D*1.15)out.push([(a[0]+b[0])/2,(a[1]+b[1])/2]);out.push(b)}
+    if(out.length===n){const i=1+Math.floor(Math.random()*(n-1));out.splice(i,0,[(N[i-1][0]+N[i][0])/2,(N[i-1][1]+N[i][1])/2])}
+    S.N=out}
+}
+DRAW.grow=()=>{
+  growStep();growStep();
+  clear();const N=S.N,n=N.length;g.lineWidth=1.6;g.lineJoin=g.lineCap='round';
+  for(let s=0;s<n-1;s+=24){g.beginPath();g.moveTo(N[s][0],N[s][1]);
+    for(let i=s+1;i<=Math.min(n-1,s+24);i++)g.lineTo(N[i][0],N[i][1]);
+    g.strokeStyle=hsl((s/n*260+150)%360,75,62);g.stroke()}
+};
+
+// ---------- loop
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const m=MODES[mode];
+  if(drawing){
+    g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
+    g.strokeStyle='#fff';g.lineWidth=2;g.lineJoin=g.lineCap='round';g.globalAlpha=0.9;
+    poly(drawing);g.stroke();g.globalAlpha=1;
+  }else if(stroke&&(m.kind!=='gl'||gl)){
+    DRAW[m.id]((now-T0)/1000,dt);
+  }
+  requestAnimationFrame(loop);
+}
+addEventListener('resize',resize);
+resize();stroke=demo();setMode(0);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
