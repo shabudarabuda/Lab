@@ -147,7 +147,7 @@ const INIT={},DRAW={};
 // =================================================================== WebGL
 const VS='attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mv;uniform mat4 pr;varying vec3 vn;varying vec3 vc;varying vec3 vp;'+
  'void main(){vec4 e=mv*vec4(p,1.0);vp=e.xyz;vn=(mv*vec4(n,0.0)).xyz;vc=c;gl_Position=pr*e;}';
-const FS='precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float sh;uniform float sp;'+
+const FS='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nvarying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float sh;uniform float sp;'+
  'void main(){vec3 N=normalize(vn);vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;'+
  'vec3 L=normalize(vec3(0.45,0.75,0.55));vec3 L2=normalize(vec3(-0.6,-0.3,0.4));'+
  'float d=max(dot(N,L),0.0);float d2=max(dot(N,L2),0.0)*0.3;float s=pow(max(dot(N,normalize(L+V)),0.0),sh)*sp;'+
