@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Надув</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#info{position:fixed;left:0;right:0;top:calc(18px + env(safe-area-inset-top));text-align:center;color:#666;font:13px/1.5 system-ui,sans-serif;pointer-events:none;padding:0 44px;transition:opacity .6s}
+#tools{position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;z-index:2}
+#tools button{background:#141414;border:1px solid #262626;color:#aaa;font:500 14px system-ui,sans-serif;padding:9px 18px;border-radius:20px}
+#back{position:fixed;left:8px;top:calc(12px + env(safe-area-inset-top));color:#444;text-decoration:none;font:18px system-ui;z-index:3;padding:6px}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="c"></canvas>
+<div id="info"></div>
+<div id="tools"><button id="undo"></button><button id="clr"></button></div>
+<a id="back" href="../">←</a>
+<script>
+(()=>{
+const RU=/^(ru|uk|be)/i.test(navigator.language||'');
+const info=document.getElementById('info');
+info.textContent=RU?'Рисуй одним пальцем — линия надуется. Двумя пальцами крути пространство; держи их неподвижно — остановится.'
+                   :'Draw with one finger — the line inflates. Two fingers spin space; hold them still to stop it.';
+document.getElementById('undo').textContent=RU?'Отменить':'Undo';
+document.getElementById('clr').textContent=RU?'Очистить':'Clear';
+
+const cv=document.getElementById('c'),g=cv.getContext('2d'),glc=document.getElementById('gl');
+const gl=glc.getContext('webgl',{antialias:true});
+let W=0,H=0,D=1000;
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,3);W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);g.setTransform(dpr,0,0,dpr,0,0);
+  const gd=Math.min(dpr,2);glc.width=Math.round(W*gd);glc.height=Math.round(H*gd);
+  D=Math.min(W,H)*2.4;
+}
+addEventListener('resize',resize);resize();
+
+// ---------- GL
+const VS='attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mv;uniform mat4 pr;varying vec3 vn;varying vec3 vc;varying vec3 vp;'+
+ 'void main(){vec4 e=mv*vec4(p,1.0);vp=e.xyz;vn=(mv*vec4(n,0.0)).xyz;vc=c;gl_Position=pr*e;}';
+const FS='precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;'+
+ 'void main(){vec3 N=normalize(vn);vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;'+
+ 'vec3 L=normalize(vec3(0.45,0.75,0.6));vec3 L2=normalize(vec3(-0.7,-0.35,0.35));'+
+ 'float d=max(dot(N,L),0.0);float d2=max(dot(N,L2),0.0)*0.35;'+
+ 'float s=pow(max(dot(N,normalize(L+V)),0.0),70.0)*0.75+pow(max(dot(N,normalize(L2+V)),0.0),30.0)*0.15;'+
+ 'float r=pow(1.0-max(dot(N,V),0.0),2.5)*0.35;gl_FragColor=vec4(vc*(0.14+0.8*d+d2+r)+vec3(s),1.0);}';
+let prog,loc={};
+if(gl){
+  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  ['p','n','c'].forEach(k=>loc[k]=gl.getAttribLocation(prog,k));['mv','pr'].forEach(k=>loc[k]=gl.getUniformLocation(prog,k));
+}else info.textContent=RU?'WebGL недоступен в этом браузере':'WebGL is not available';
+function calcNormals(P,I,N){
+  N.fill(0);
+  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3;
+    const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    N[a]+=nx;N[a+1]+=ny;N[a+2]+=nz;N[b]+=nx;N[b+1]+=ny;N[b+2]+=nz;N[c]+=nx;N[c+1]+=ny;N[c+2]+=nz}
+  for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;N[i]/=l;N[i+1]/=l;N[i+2]/=l}
+}
+function rgbOf(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l);
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return[f(0),f(8),f(4)]}
+
+// ---------- rotation of space: R maps world → camera (row-major 3x3)
+let R=[1,0,0,0,1,0,0,0,1];
+let om=[0,0.32,0],omT=[0,0.32,0];   // angular velocity (camera axes), target
+function rotate(ax,ay,az){
+  const a=Math.hypot(ax,ay,az);if(a<1e-9)return;
+  const x=ax/a,y=ay/a,z=az/a,c=Math.cos(a),s=Math.sin(a),t=1-c;
+  const M=[t*x*x+c,t*x*y-s*z,t*x*z+s*y, t*x*y+s*z,t*y*y+c,t*y*z-s*x, t*x*z-s*y,t*y*z+s*x,t*z*z+c];
+  const o=new Array(9);
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=M[i*3]*R[j]+M[i*3+1]*R[3+j]+M[i*3+2]*R[6+j];
+  // re-orthonormalise
+  const r0=o.slice(0,3),r1=o.slice(3,6);let l=Math.hypot(...r0);r0.forEach((v,i)=>r0[i]=v/l);
+  const d=r0[0]*r1[0]+r0[1]*r1[1]+r0[2]*r1[2];for(let i=0;i<3;i++)r1[i]-=d*r0[i];l=Math.hypot(...r1);r1.forEach((v,i)=>r1[i]=v/l);
+  const r2=[r0[1]*r1[2]-r0[2]*r1[1],r0[2]*r1[0]-r0[0]*r1[2],r0[0]*r1[1]-r0[1]*r1[0]];
+  R=[...r0,...r1,...r2];
+}
+const toCam=w=>[R[0]*w[0]+R[1]*w[1]+R[2]*w[2],R[3]*w[0]+R[4]*w[1]+R[5]*w[2],R[6]*w[0]+R[7]*w[1]+R[8]*w[2]];
+const toWorld=c=>[R[0]*c[0]+R[3]*c[1]+R[6]*c[2],R[1]*c[0]+R[4]*c[1]+R[7]*c[2],R[2]*c[0]+R[5]*c[1]+R[8]*c[2]];
+const screenToWorld=(x,y)=>toWorld([x-W/2,-(y-H/2),0]);
+function project(w){const c=toCam(w),s=D/(D-c[2]);return[W/2+c[0]*s,H/2-c[1]*s,s]}
+
+// ---------- tubes
+let tubes=[],cur=null,hueN=0;
+function resample3(p,step){
+  const L=[0];for(let i=1;i<p.length;i++)L.push(L[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],p[i][2]-p[i-1][2]));
+  const tot=L[L.length-1],n=Math.max(2,Math.round(tot/step)+1),out=[];let j=1;
+  for(let i=0;i<n;i++){const d=tot*i/(n-1);while(j<p.length-1&&L[j]<d)j++;const f=(d-L[j-1])/((L[j]-L[j-1])||1);
+    out.push([0,1,2].map(k=>p[j-1][k]+(p[j][k]-p[j-1][k])*f))}
+  return{pts:out,len:tot};
+}
+function buildTube(raw){
+  const Rmax=Math.min(W,H)*0.062,step=4;
+  let {pts,len}=resample3(raw,step);
+  if(len<6)return null;
+  const Rr=Math.min(Rmax,len/2);
+  // smooth hard bends: Laplacian passes, more when the tube is fat compared to the spacing
+  const K=Math.min(700,Math.round(0.9*(Rr/step)**2));
+  for(let k=0;k<K;k++){const q=pts.map(p=>p.slice());
+    for(let i=1;i<pts.length-1;i++)for(let c=0;c<3;c++)pts[i][c]=q[i][c]+0.5*((q[i-1][c]+q[i+1][c])/2-q[i][c])}
+  ({pts,len}=resample3(pts,step));
+  const n=pts.length,M=30;
+  // tangents + parallel-transported frames
+  const T=pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(n-1,i+1)],v=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],l=Math.hypot(...v)||1;return v.map(x=>x/l)});
+  let N0=Math.abs(T[0][0])<0.9?[1,0,0]:[0,1,0];
+  const Nf=[],Bf=[];
+  for(let i=0;i<n;i++){const t=T[i],d=N0[0]*t[0]+N0[1]*t[1]+N0[2]*t[2];let nn=[N0[0]-d*t[0],N0[1]-d*t[1],N0[2]-d*t[2]];
+    const l=Math.hypot(...nn)||1;nn=nn.map(x=>x/l);Nf.push(nn);Bf.push([t[1]*nn[2]-t[2]*nn[1],t[2]*nn[0]-t[0]*nn[2],t[0]*nn[1]-t[1]*nn[0]]);N0=nn}
+  const nv=n*M,C0=new Float32Array(nv*3),Dir=new Float32Array(nv*3),Rad=new Float32Array(nv),Col=new Float32Array(nv*3),I=[];
+  const hue=(hueN++*53+200)%360;
+  for(let i=0;i<n;i++){
+    const s=len*i/(n-1),e=Math.min(s,len-s),f=Math.min(1,e/Rr),r=Rr*Math.sqrt(Math.max(0,1-(1-f)*(1-f)));
+    const col=rgbOf((hue+i/(n-1)*70)%360,82,56);
+    for(let j=0;j<M;j++){const a=j/M*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a),k=i*M+j;
+      for(let c=0;c<3;c++){C0[k*3+c]=pts[i][c];Dir[k*3+c]=Nf[i][c]*ca+Bf[i][c]*sa;Col[k*3+c]=col[c]}Rad[k]=r}
+  }
+  for(let i=0;i<n-1;i++)for(let j=0;j<M;j++){const a=i*M+j,b=i*M+(j+1)%M,c=a+M,d=b+M;I.push(a,c,b,b,c,d)}
+  const m={pb:gl.createBuffer(),nb:gl.createBuffer(),cb:gl.createBuffer(),ib:gl.createBuffer()};
+  const Iu=new Uint16Array(I);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.cb);gl.bufferData(gl.ARRAY_BUFFER,Col,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,Iu,gl.STATIC_DRAW);
+  return{m,I:Iu,count:Iu.length,C0,Dir,Rad,P:new Float32Array(nv*3),N:new Float32Array(nv*3),born:performance.now(),done:false,nv};
+}
+function updateTube(t,now){
+  if(t.done)return;
+  const x=(now-t.born)/1000,a=Math.max(0.06,1-Math.exp(-2.3*x)*(1+2.3*x));
+  for(let k=0;k<t.nv;k++){const r=Math.max(1.2,t.Rad[k]*a);for(let c=0;c<3;c++)t.P[k*3+c]=t.C0[k*3+c]+t.Dir[k*3+c]*r}
+  calcNormals(t.P,t.I,t.N);
+  gl.bindBuffer(gl.ARRAY_BUFFER,t.m.pb);gl.bufferData(gl.ARRAY_BUFFER,t.P,gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,t.m.nb);gl.bufferData(gl.ARRAY_BUFFER,t.N,gl.DYNAMIC_DRAW);
+  if(x>4)t.done=true;
+}
+// a single tube must stay under 65k vertices
+function addStroke(raw){
+  if(!gl||raw.length<2)return;
+  const tot=raw.reduce((s,p,i)=>i?s+Math.hypot(p[0]-raw[i-1][0],p[1]-raw[i-1][1],p[2]-raw[i-1][2]):0,0);
+  const chunk=8000;   // px of path per tube piece
+  if(tot<=chunk){const t=buildTube(raw);if(t)tubes.push(t);return}
+  let acc=0,start=0;
+  for(let i=1;i<raw.length;i++){acc+=Math.hypot(raw[i][0]-raw[i-1][0],raw[i][1]-raw[i-1][1],raw[i][2]-raw[i-1][2]);
+    if(acc>chunk||i===raw.length-1){const t=buildTube(raw.slice(start,i+1));if(t)tubes.push(t);start=i;acc=0}}
+}
+
+// ---------- input: one finger draws, two fingers steer the rotation
+const ptrs=new Map();let gest=null;
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  info.style.opacity=0;
+  if(ptrs.size===1){cur={pts:[screenToWorld(e.clientX,e.clientY)],last:[e.clientX,e.clientY]}}
+  else if(ptrs.size===2){cur=null;gest=gstate();gest.t=performance.now();gest.still=performance.now()}
+});
+function gstate(){const p=[...ptrs.values()];const cx=(p[0][0]+p[1][0])/2,cy=(p[0][1]+p[1][1])/2;return{cx,cy,ang:Math.atan2(p[1][1]-p[0][1],p[1][0]-p[0][0])}}
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===1&&cur){
+    if(Math.hypot(e.clientX-cur.last[0],e.clientY-cur.last[1])>2.5){cur.last=[e.clientX,e.clientY];cur.pts.push(screenToWorld(e.clientX,e.clientY))}
+  }else if(ptrs.size===2&&gest){
+    const now=performance.now(),s=gstate(),dt=Math.max(8,now-gest.t)/1000;
+    const vx=(s.cx-gest.cx)/dt,vy=(s.cy-gest.cy)/dt;let da=s.ang-gest.ang;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
+    const k=0.0045,MX=1.4,cl=v=>Math.max(-MX,Math.min(MX,v));
+    if(Math.hypot(vx,vy)>25||Math.abs(da/dt)>0.3){
+      // fingers moving: set the target spin (drag right → turn right, drag down → tip forward, twist → roll)
+      omT=[cl(omT[0]*0.6+vy*k*0.4),cl(omT[1]*0.6+vx*k*0.4),cl(omT[2]*0.6-da/dt*0.5*0.4)];
+      gest.still=now;
+    }
+    Object.assign(gest,s,{t:now});
+  }
+});
+const lift=e=>{
+  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(cur&&ptrs.size===0){if(cur.pts.length>2)addStroke(cur.pts);cur=null}
+  if(ptrs.size<2)gest=null;
+};
+cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);
+document.getElementById('undo').onclick=()=>{tubes.pop()};
+document.getElementById('clr').onclick=()=>{tubes=[]};
+
+// ---------- matrices (column-major)
+function persp(fy,asp,n,f){const t=1/Math.tan(fy/2);return new Float32Array([t/asp,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0])}
+
+// ---------- loop
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  // two fingers held still → slow to a stop
+  if(gest&&now-gest.still>160)omT=[0,0,0];
+  const k=1-Math.exp(-dt/0.75);
+  for(let i=0;i<3;i++)om[i]+=(omT[i]-om[i])*k;
+  rotate(om[0]*dt,om[1]*dt,om[2]*dt);
+
+  g.clearRect(0,0,W,H);
+  if(gl){
+    for(const t of tubes)updateTube(t,now);
+    gl.viewport(0,0,glc.width,glc.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);gl.useProgram(prog);
+    const mv=new Float32Array([R[0],R[3],R[6],0,R[1],R[4],R[7],0,R[2],R[5],R[8],0,0,0,-D,1]);
+    gl.uniformMatrix4fv(loc.mv,false,mv);
+    gl.uniformMatrix4fv(loc.pr,false,persp(2*Math.atan(H/2/D),W/H,D*0.05,D*10));
+    for(const t of tubes){if(!t.P)continue;
+      for(const [key,b] of [['p',t.m.pb],['n',t.m.nb],['c',t.m.cb]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(loc[key]);gl.vertexAttribPointer(loc[key],3,gl.FLOAT,false,0,0)}
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,t.m.ib);gl.drawElements(gl.TRIANGLES,t.count,gl.UNSIGNED_SHORT,0)}
+  }
+  // the line being drawn (it already lives in turning space)
+  if(cur&&cur.pts.length>1){
+    g.lineCap=g.lineJoin='round';g.strokeStyle='#fff';g.lineWidth=2.5;g.globalAlpha=0.9;
+    g.beginPath();cur.pts.forEach((w,i)=>{const p=project(w);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});g.stroke();g.globalAlpha=1;
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
