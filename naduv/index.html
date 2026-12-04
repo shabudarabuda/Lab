@@ -57,9 +57,9 @@ canvas{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--dock));di
 <script>
 (()=>{
 const RU=/^(ru|uk|be)/i.test(navigator.language||'');
-const TX=RU?{hint:'Рисуй одним пальцем — линия надуется. Маленький кружок станет шариком. Двумя пальцами крути пространство; держи их неподвижно — остановится.',
+const TX=RU?{hint:'Рисуй одним пальцем — линия надуется. Маленький кружок станет шариком. Двумя пальцами крути пространство, разводи и своди — приближай и отдаляй; держи неподвижно — остановится.',
   pal:'Палитра',clear:'Очистить всё',done:'Готово',erase:'Стёрка',nogl:'WebGL недоступен в этом браузере'}
- :{hint:'Draw with one finger — the line inflates. A small circle becomes a ball. Two fingers spin space; hold them still to stop.',
+ :{hint:'Draw with one finger — the line inflates. A small circle becomes a ball. Two fingers spin space, pinch to zoom; hold them still to stop.',
   pal:'Palette',clear:'Clear all',done:'Done',erase:'Eraser',nogl:'WebGL is not available'};
 const el=id=>document.getElementById(id);
 el('info').textContent=TX.hint;el('tPal').textContent=TX.pal;el('clr').textContent=TX.clear;el('done').textContent=TX.done;
@@ -187,6 +187,7 @@ function calcNormals(P,I,N){
 }
 
 // ======================= rotation of space (R: world → camera, row-major)
+let Z=1,Zt=1;const ZMIN=0.3,ZMAX=3;
 let R=[1,0,0,0,1,0,0,0,1],om=[0,0.32,0],omT=[0,0.32,0];
 function rotate(ax,ay,az){
   const a=Math.hypot(ax,ay,az);if(a<1e-9)return;
@@ -197,8 +198,8 @@ function rotate(ax,ay,az){
   const d=r0[0]*r1[0]+r0[1]*r1[1]+r0[2]*r1[2];for(let i=0;i<3;i++)r1[i]-=d*r0[i];l=Math.hypot(...r1);r1.forEach((v,i)=>r1[i]=v/l);
   R=[...r0,...r1,r0[1]*r1[2]-r0[2]*r1[1],r0[2]*r1[0]-r0[0]*r1[2],r0[0]*r1[1]-r0[1]*r1[0]];
 }
-const toCam=w=>[R[0]*w[0]+R[1]*w[1]+R[2]*w[2],R[3]*w[0]+R[4]*w[1]+R[5]*w[2],R[6]*w[0]+R[7]*w[1]+R[8]*w[2]];
-const toWorld=c=>[R[0]*c[0]+R[3]*c[1]+R[6]*c[2],R[1]*c[0]+R[4]*c[1]+R[7]*c[2],R[2]*c[0]+R[5]*c[1]+R[8]*c[2]];
+const toCam=w=>[Z*(R[0]*w[0]+R[1]*w[1]+R[2]*w[2]),Z*(R[3]*w[0]+R[4]*w[1]+R[5]*w[2]),Z*(R[6]*w[0]+R[7]*w[1]+R[8]*w[2])];
+const toWorld=c=>[(R[0]*c[0]+R[3]*c[1]+R[6]*c[2])/Z,(R[1]*c[0]+R[4]*c[1]+R[7]*c[2])/Z,(R[2]*c[0]+R[5]*c[1]+R[8]*c[2])/Z];
 const screenToWorld=(x,y)=>toWorld([x-W/2,-(y-H/2),0]);
 function project(w){const c=toCam(w),s=D/(D-c[2]);return[W/2+c[0]*s,H/2-c[1]*s,s,c[2]]}
 
@@ -322,7 +323,7 @@ cv.addEventListener('pointerdown',e=>{
     else cur={pts:[screenToWorld(e.clientX,e.clientY)],last:[e.clientX,e.clientY]};
   }else if(ptrs.size===2){cur=null;marked.clear();gest=gstate();gest.t=performance.now();gest.still=performance.now()}
 });
-function gstate(){const p=[...ptrs.values()];return{cx:(p[0][0]+p[1][0])/2,cy:(p[0][1]+p[1][1])/2,ang:Math.atan2(p[1][1]-p[0][1],p[1][0]-p[0][0])}}
+function gstate(){const p=[...ptrs.values()];return{cx:(p[0][0]+p[1][0])/2,cy:(p[0][1]+p[1][1])/2,ang:Math.atan2(p[1][1]-p[0][1],p[1][0]-p[0][0]),dist:Math.max(20,Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1]))}}
 cv.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   if(ptrs.size===1){
@@ -332,7 +333,10 @@ cv.addEventListener('pointermove',e=>{
     const now=performance.now(),s=gstate(),dt=Math.max(8,now-gest.t)/1000;
     const vx=(s.cx-gest.cx)/dt,vy=(s.cy-gest.cy)/dt;let da=s.ang-gest.ang;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
     const k=0.0045,MX=1.4,cl=v=>Math.max(-MX,Math.min(MX,v));
-    if(Math.hypot(vx,vy)>25||Math.abs(da/dt)>0.3){omT=[cl(omT[0]*0.6+vy*k*0.4),cl(omT[1]*0.6+vx*k*0.4),cl(omT[2]*0.6-da/dt*0.2)];gest.still=now}
+    // pinch: finger distance changes → zoom; rotation keeps going while pinching
+    const lr=Math.log(s.dist/gest.dist),pinch=Math.abs(lr/dt)>0.25;
+    if(pinch){Zt=Math.max(ZMIN,Math.min(ZMAX,Zt*Math.exp(lr)));gest.still=now}
+    if(Math.hypot(vx,vy)>(pinch?70:25)||Math.abs(da/dt)>(pinch?0.8:0.3)){omT=[cl(omT[0]*0.6+vy*k*0.4),cl(omT[1]*0.6+vx*k*0.4),cl(omT[2]*0.6-da/dt*0.2)];gest.still=now}
     Object.assign(gest,s,{t:now});
   }
 });
@@ -357,6 +361,7 @@ function loop(now){
   if(gest&&now-gest.still>160)omT=[0,0,0];
   const k=1-Math.exp(-dt/0.75);for(let i=0;i<3;i++)om[i]+=(omT[i]-om[i])*k;
   rotate(om[0]*dt,om[1]*dt,om[2]*dt);
+  Z+=(Zt-Z)*(1-Math.exp(-dt/0.12));
 
   g.clearRect(0,0,W,H);
   if(gl){
@@ -373,7 +378,7 @@ function loop(now){
 
     gl.viewport(0,0,glc.width,glc.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);gl.useProgram(prog);
-    gl.uniformMatrix4fv(loc.mv,false,new Float32Array([R[0],R[3],R[6],0,R[1],R[4],R[7],0,R[2],R[5],R[8],0,0,0,-D,1]));
+    gl.uniformMatrix4fv(loc.mv,false,new Float32Array([Z*R[0],Z*R[3],Z*R[6],0,Z*R[1],Z*R[4],Z*R[7],0,Z*R[2],Z*R[5],Z*R[8],0,0,0,-D,1]));
     gl.uniformMatrix4fv(loc.pr,false,persp(2*Math.atan(H/2/D),W/H,D*0.05,D*10));
     const glow=0.55+0.25*Math.sin(now/110);
     for(const o of objs){
