@@ -501,7 +501,8 @@ let L='en';try{L=localStorage.getItem('pour-lang')||''}catch(e){}
 if(!T[L]){L='en';for(const l of (navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'en'])){const c=String(l).toLowerCase().slice(0,2);if(T[c]){L=c;break}}}
 const t=(k,...x)=>{const v=(T[L]&&T[L][k]!==undefined?T[L]:T.en)[k];return typeof v==='function'?v(...x):v};
 const cv=document.getElementById('cv');
-let TRAV=27,JOY=false,NOSENS=false;try{NOSENS=localStorage.getItem('pour-nosens')==='1';const d=JSON.parse(localStorage.getItem('pour1')||'null');if((d&&d.cfg&&d.cfg.tilt==='joy')||NOSENS)JOY=true}catch(e){}
+const IOSP=!!(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function');
+let TRAV=27,JOY=false,NOSENS=false;try{const ns=localStorage.getItem('pour-nosens');NOSENS=ns==='2'||(ns==='1'&&!IOSP);const d=JSON.parse(localStorage.getItem('pour1')||'null');if((d&&d.cfg&&d.cfg.tilt==='joy')||NOSENS)JOY=true}catch(e){}
 function layout(){const VH=innerHeight,VW=innerWidth,M=16;
   const inner=VW-2*M-24-10-8;   // palette inner width minus the eraser/settings column gap
   let k=7,sw=Math.floor(inner/(k+1+.28*(k-1)));if(sw<32){k=6;sw=Math.floor(inner/(k+1+.28*(k-1)))}if(sw<30){k=5;sw=Math.floor(inner/(k+1+.28*(k-1)))}
@@ -710,13 +711,18 @@ function onMotion(e){const g=e.accelerationIncludingGravity;if(!g||g.x==null||g.
   let x=fx,y=fy;if(q===90){x=fy;y=-fx}else if(q===180){x=-fx;y=-fy}else if(q===270){x=-fy;y=fx}
   const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}sx=x;sy=y;if(!hasN){nx0=x;ny0=y;hasN=true}}
 addEventListener('devicemotion',onMotion);
-function askSensor(){if(askedPerm)return;askedPerm=true;try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')DeviceMotionEvent.requestPermission().catch(()=>{})}catch(e){}}
+function askSensor(){if(askedPerm||!IOSP||cfg.tilt==='joy'||NOSENS)return;askedPerm=true;
+  try{DeviceMotionEvent.requestPermission().then(s=>{
+    if(s==='granted'){setTimeout(()=>{if(!sensorSeen&&cfg.tilt!=='joy'){try{localStorage.setItem('pour-nosens','1')}catch(e){}cfg.tilt='joy';save();resetKeys();location.reload()}},2500)}
+    else{try{localStorage.setItem('pour-nosens','2')}catch(e){}resetKeys();location.reload()}
+  }).catch(()=>{askedPerm=false})}catch(e){askedPerm=false}}
+document.addEventListener('pointerdown',askSensor,true);
 function refreshSeg(){el('tiltS').classList.toggle('on',cfg.tilt!=='joy');el('tiltJ').classList.toggle('on',cfg.tilt==='joy')}
 function applyMode(){el('joyW').style.display=JOY?'block':'none';el('zeroB').style.display=JOY?'none':'flex';layout();setTilt(0,0);refreshSeg()}
 const switchMode=m=>{cfg.tilt=m;save();try{localStorage.removeItem('pour-nosens')}catch(e){}resetKeys();location.reload()};
-el('tiltS').onclick=()=>{if(cfg.tilt!=='joy'&&!NOSENS)return;switchMode('sensor')};
+el('tiltS').onclick=()=>{if(cfg.tilt!=='joy'&&!NOSENS)return;if(IOSP){try{DeviceMotionEvent.requestPermission().then(s=>{if(s==='granted')switchMode('sensor')}).catch(()=>{})}catch(e){}return}switchMode('sensor')};
 el('tiltJ').onclick=()=>{if(cfg.tilt==='joy')return;switchMode('joy')};
-setTimeout(()=>{if(!sensorSeen&&cfg.tilt!=='joy'&&!NOSENS){try{localStorage.setItem('pour-nosens','1')}catch(e){}resetKeys();location.reload()}},2500);
+setTimeout(()=>{if(!IOSP&&!sensorSeen&&cfg.tilt!=='joy'&&!NOSENS){try{localStorage.setItem('pour-nosens','1')}catch(e){}resetKeys();location.reload()}},2500);
 applyMode();
 // ---------- canvas sizes ----------
 const SIZES=[
