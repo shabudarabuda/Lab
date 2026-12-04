@@ -56,11 +56,24 @@ canvas{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--dock));di
 </div>
 <script>
 (()=>{
-const RU=/^(ru|uk|be)/i.test(navigator.language||'');
-const TX=RU?{hint:'Рисуй одним пальцем — линия надуется. Маленький кружок станет шариком. Двумя пальцами крути пространство, разводи и своди — приближай и отдаляй; держи неподвижно — остановится.',
-  pal:'Палитра',clear:'Очистить всё',done:'Готово',erase:'Стёрка',nogl:'WebGL недоступен в этом браузере'}
- :{hint:'Draw with one finger — the line inflates. A small circle becomes a ball. Two fingers spin space, pinch to zoom; hold them still to stop.',
-  pal:'Palette',clear:'Clear all',done:'Done',erase:'Eraser',nogl:'WebGL is not available'};
+const LG=((navigator.languages&&navigator.languages[0])||navigator.language||'en').slice(0,2).toLowerCase();
+const RU=/^(ru|uk|be)$/.test(LG);
+const I18N={
+ ru:{hint:'Рисуй одним пальцем\u00a0— линия надуется. Маленький кружок станет шариком. Двумя пальцами крути пространство, разводи и\u00a0своди\u00a0— приближай и\u00a0отдаляй; держи неподвижно\u00a0— остановится.',pal:'Палитра',clear:'Очистить всё',done:'Готово',erase:'Стёрка',nogl:'WebGL недоступен в\u00a0этом браузере'},
+ en:{hint:'Draw with one finger — the line inflates. A small circle becomes a ball. Two fingers spin space, pinch to zoom; hold them still to stop.',pal:'Palette',clear:'Clear all',done:'Done',erase:'Eraser',nogl:'WebGL is not available in this browser'},
+ es:{hint:'Dibuja con un dedo: la línea se infla. Un círculo pequeño se vuelve una bola. Con dos dedos gira el espacio, separa y\u00a0junta para acercar y\u00a0alejar; déjalos quietos para parar.',pal:'Paleta',clear:'Borrar todo',done:'Listo',erase:'Borrador',nogl:'WebGL no está disponible en este navegador'},
+ pt:{hint:'Desenhe com um dedo: a linha infla. Um pequeno círculo vira uma bola. Com dois dedos gire o espaço, afaste e\u00a0aproxime para dar zoom; mantenha-os parados para parar.',pal:'Paleta',clear:'Limpar tudo',done:'Pronto',erase:'Borracha',nogl:'WebGL não está disponível neste navegador'},
+ fr:{hint:'Dessinez d’un doigt\u00a0: la ligne se gonfle. Un petit cercle devient une boule. À\u00a0deux doigts, faites tourner l’espace, pincez pour zoomer\u00a0; restez immobile pour arrêter.',pal:'Palette',clear:'Tout effacer',done:'OK',erase:'Gomme',nogl:'WebGL n’est pas disponible dans ce navigateur'},
+ de:{hint:'Mit einem Finger zeichnen – die Linie bläst sich auf. Ein kleiner Kreis wird zur Kugel. Mit zwei Fingern den Raum drehen, auseinanderziehen zum Zoomen; still halten zum Anhalten.',pal:'Palette',clear:'Alles löschen',done:'Fertig',erase:'Radierer',nogl:'WebGL ist in diesem Browser nicht verfügbar'},
+ it:{hint:'Disegna con un dito: la linea si gonfia. Un piccolo cerchio diventa una palla. Con due dita ruota lo spazio, allarga e\u00a0stringi per lo zoom; tienile ferme per fermare.',pal:'Tavolozza',clear:'Cancella tutto',done:'Fatto',erase:'Gomma',nogl:'WebGL non è disponibile in questo browser'},
+ th:{hint:'วาดด้วยนิ้วเดียว เส้นจะพองขึ้น วงกลมเล็กๆ จะกลายเป็นลูกบอล ใช้สองนิ้วหมุนพื้นที่ ถ่างหรือหุบนิ้วเพื่อซูม ค้างนิ้วไว้นิ่งๆ เพื่อหยุด',pal:'จานสี',clear:'ล้างทั้งหมด',done:'เสร็จ',erase:'ยางลบ',nogl:'เบราว์เซอร์นี้ไม่รองรับ WebGL'},
+ zh:{hint:'用一根手指画线，线条会鼓起来。画个小圆圈会变成球。两根手指旋转空间，张合缩放；保持不动即可停止。',pal:'调色板',clear:'全部清除',done:'完成',erase:'橡皮擦',nogl:'此浏览器不支持 WebGL'},
+ ja:{hint:'指一本で描くと線がふくらみます。小さな円はボールになります。二本指で空間を回転、ピンチでズーム。指を止めると回転が止まります。',pal:'パレット',clear:'すべて消去',done:'完了',erase:'消しゴム',nogl:'このブラウザでは WebGL を利用できません'},
+ ko:{hint:'한 손가락으로 그리면 선이 부풀어요. 작은 원은 공이 됩니다. 두 손가락으로 공간을 돌리고, 벌리고 오므려 확대·축소하세요. 가만히 두면 멈춥니다.',pal:'팔레트',clear:'모두 지우기',done:'완료',erase:'지우개',nogl:'이 브라우저에서는 WebGL을 사용할 수 없습니다'},
+ tr:{hint:'Tek parmakla çiz, çizgi şişer. Küçük bir daire top olur. İki parmakla alanı döndür, açıp kapatarak yakınlaştır; durdurmak için parmaklarını sabit tut.',pal:'Palet',clear:'Hepsini sil',done:'Tamam',erase:'Silgi',nogl:'Bu tarayıcıda WebGL kullanılamıyor'}
+};
+const TX=I18N[RU?'ru':LG]||I18N.en;
+document.documentElement.lang=RU?'ru':(I18N[LG]?LG:'en');
 const el=id=>document.getElementById(id);
 el('info').textContent=TX.hint;el('tPal').textContent=TX.pal;el('clr').textContent=TX.clear;el('done').textContent=TX.done;
 
@@ -105,6 +118,7 @@ const PRESETS=[
   PH('Кислота','#ccff00 #ff3cac #784ba0 #2b86c5 #00ffd5'),
 ];
 const PNEN={'Яркая':'Bright','Пастель':'Pastel','Земля':'Earth','Море':'Sea','Закат':'Sunset','Киберпанк':'Cyberpunk','Вейпорвейв':'Vaporwave','Синтвейв':'Synthwave','Дракула':'Dracula','Токио ночью':'Tokyo night','Ризограф':'Risograph','Баухаус':'Bauhaus','Мондриан':'Mondrian','70-е':"'70s",'Осень':'Autumn','Моранди':'Morandi','Аврора':'Aurora','Чернила':'Ink','Лес':'Forest','Конфеты':'Candy','Кислота':'Acid'};
+const PN={es:{'Яркая':'Viva','Пастель':'Pastel','Земля':'Tierra','Море':'Mar','Закат':'Atardecer','Токио ночью':'Tokio de noche','Осень':'Otoño','Чернила':'Tinta','Лес':'Bosque','Конфеты':'Caramelos','Кислота':'Ácido','70-е':'Años 70'}};
 const NS=12,wrapT=t=>((t%1.125)+1.125)%1.125;
 const grow=c=>{c=c.slice();const a=c[1],b=c[3];
   c.push({t:wrapT(a.t+25/HMAX),s:a.s*.75,v:Math.min(1,a.v+.06)});
@@ -131,7 +145,7 @@ swb[NS+1].style.boxShadow='inset 0 0 0 1px rgba(255,255,255,.18)';
   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
   b.onclick=()=>openSheet(true);el('ptools').appendChild(b)}
 PRESETS.forEach(([name,cols],i)=>{const c=document.createElement('button');c.className='chip';
-  c.innerHTML='<i>'+cols.slice(0,5).map(o=>'<b style="background:'+css(rgbOf(o))+'"></b>').join('')+'</i><span>'+(RU?name:(PNEN[name]||name))+'</span>';
+  c.innerHTML='<i>'+cols.slice(0,5).map(o=>'<b style="background:'+css(rgbOf(o))+'"></b>').join('')+'</i><span>'+(RU?name:((PN[LG]&&PN[LG][name])||PNEN[name]||name))+'</span>';
   c.onclick=()=>{pi=i;refresh();save()};el('pals').appendChild(c)});
 function refresh(){
   for(let k=0;k<NS+2;k++)swb[k].style.background=css(colorOf(k));
