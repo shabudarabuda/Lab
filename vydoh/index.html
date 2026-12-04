@@ -107,6 +107,7 @@
   .sec{margin-top:30px}
   .sec h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);font-weight:500;margin:0 0 12px;text-align:center}
   .card{background:var(--card);border:1px solid #201f1c;border-radius:18px;padding:16px 17px;margin-bottom:8px;font-size:16px;line-height:1.5;color:#d6d2ca}
+  .card ul{margin:8px 0 0;padding-left:20px} .card li{margin:6px 0}
   .card b{color:var(--fg);font-weight:600}
   .who{font-size:19px;font-weight:600;color:var(--fg);margin-bottom:4px}
   .card.alert{border-color:#4a2f25;background:#1c1512} .card.alert .who{color:var(--hi)}
@@ -303,13 +304,18 @@ function result(){
 
   const doc=[];
   if(F('chest'))doc.push(`<div class="card alert"><div class="who">Боль в груди — не откладывать</div>Показать терапевту или кардиологу в ближайшие дни: ЭКГ, давление. <b>Если боль сильная, дольше нескольких минут или отдаёт в руку, челюсть, спину — сразу 103 или 112.</b></div>`);
-  if([2,3,4,6].some(k=>rows[k].l===2)||F('edema')||rows[5].l===2)doc.push(`<div class="card"><div class="who">Терапевт</div>Один визит, чтобы проверить тело: давление, ЭКГ, анализ крови (сахар, холестерин, щитовидка)${r.smoker&&r.mmrc>=1?', спирометрия':''}.${F('edema')?' <b>Об отёках ног обязательно сказать.</b>':''}</div>`);
-  if(r.stop>=3)doc.push(`<div class="card"><div class="who">Проверить сон на апноэ</div>Сомнолог, а если его нет рядом — терапевт, кардиолог или невролог. Попросить <b>кардиореспираторный мониторинг</b> или <b>ночную пульсоксиметрию</b>: небольшой прибор надевают на одну ночь, часто дома. Если апноэ есть, его лечат, и днём становится больше сил.</div>`);
-  if(r.smoker)doc.push(`<div class="card"><div class="who">Бросить курить — с врачом</div>Терапевт или кабинет отказа от курения подберёт лекарство и поддержку. С ними шансы бросить заметно выше, чем одной силой воли.</div>`);
-  if(rows[5].l>=1)doc.push(`<div class="card"><div class="who">Про алкоголь</div>Честно рассказать терапевту, сколько и как часто. Если сократить сложно, помогает нарколог — это обычный врач, можно анонимно.</div>`);
+  const ask=[];
+  if(r.stop>=3)ask.push('<b>Храп и усталость днём</b> — попросить проверку на апноэ: кардиореспираторный мониторинг или ночную пульсоксиметрию. Прибор надевают на одну ночь, часто дома');
+  if(r.mmrc>=2||(r.smoker&&r.mmrc>=1))ask.push('<b>Одышка</b> — попросить ЭКГ'+(r.smoker?' и спирометрию (выдох в трубку)':''));
+  if(F('edema'))ask.push('<b>Отёки ног</b> — обязательно сказать');
+  if(F('rls'))ask.push('<b>Беспокойство в ногах по вечерам</b> — попросить проверить ферритин (запас железа)');
+  if(F('cramp'))ask.push('<b>Судороги или онемение в ногах</b>');
+  if(r.smoker)ask.push('<b>Хочу бросить курить</b> — есть лекарства, с ними шансы заметно выше, чем одной силой воли');
+  if(rows[5].l>=1)ask.push('<b>Сколько пьёшь</b> — честно, как в тесте');
+  if(rows[6].l===2||ask.length)ask.push('<b>Общая проверка</b> — давление, анализ крови: сахар, холестерин, щитовидка');
+  if(ask.length)doc.push(`<div class="card"><div class="who">Начать с терапевта</div>Один визит в поликлинику. Терапевт сам направит дальше, если нужно. Что сказать и попросить:<ul>${ask.map(x=>'<li>'+x+'</li>').join('')}</ul></div>`);
   if(r.phq4>=6||r.dt>=7||r.gad2>=3||r.phq2>=3)doc.push(`<div class="card"><div class="who">Психотерапевт</div>Врач, который лечит тревогу, бессонницу и подавленность разговором, а если нужно — лекарством. Идти к нему так же нормально, как к стоматологу.</div>`);
   else if(r.phq4>=3||r.dt>=4)doc.push(`<div class="card"><div class="who">Психолог</div>Несколько встреч с психологом, работающим в когнитивно-поведенческой терапии, помогают выключать тревогу. Можно онлайн.</div>`);
-  if(F('rls')||F('cramp'))doc.push(`<div class="card"><div class="who">Невролог</div>${F('rls')?'Беспокойство в ногах по вечерам бывает при нехватке железа — стоит проверить ферритин. ':''}${F('cramp')?'Судороги и онемение стоит посмотреть отдельно.':''}</div>`);
   if(!doc.length)doc.push(`<div class="card"><div class="who">Пока врач не нужен</div>Можно пройти тест снова через месяц.</div>`);
 
   const tips=[`<div class="card breathe"><span class="tag">Минута выдоха</span><div class="ring" id="ring"><span id="rt">старт</span></div>
