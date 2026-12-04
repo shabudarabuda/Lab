@@ -16,7 +16,6 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #tools{position:fixed;left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;z-index:2}
 #tools button{background:#161616;border:1px solid #2a2a2a;color:#bbb;font:500 14px system-ui,sans-serif;padding:9px 16px;border-radius:20px}
 #tools button.on{background:#e9e9e9;color:#000;border-color:#e9e9e9}
-#back{position:fixed;left:8px;top:calc(12px + env(safe-area-inset-top));color:#444;text-decoration:none;font:18px system-ui;z-index:3;padding:6px}
 </style>
 </head>
 <body>
@@ -25,7 +24,6 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="tabs"></div>
 <div id="tools"></div>
 <div id="info"></div>
-<a id="back" href="../">←</a>
 <script>
 (()=>{
 const RU=/^(ru|uk|be)/i.test(navigator.language||'');
