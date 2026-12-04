@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Пути</title>
+<style>
+  :root{
+    --bg:#0a0a0a; --fg:#ecebe8; --dim:#8c8b87; --faint:#55544f;
+    --cell:#151515; --cell-line:#242424; --cell-hi:#1d1d1d; --card:#111;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;font-feature-settings:"kern","liga"}
+  button{font-family:inherit;color:inherit}
+  #app{height:100dvh;display:flex;flex-direction:column;position:relative;overflow:hidden;
+    padding:max(14px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));
+    max-width:520px;margin:0 auto}
+
+  /* top bar */
+  .top{display:flex;align-items:center;gap:12px;height:30px;flex:none}
+  .back{background:none;border:0;color:var(--dim);font-size:20px;padding:0 4px;cursor:pointer;visibility:hidden;line-height:1}
+  .back.on{visibility:visible}
+  .dots{flex:1;display:flex;gap:3px}
+  .dots i{flex:1;height:2px;border-radius:1px;background:#262626;transition:background .3s}
+  .dots i.done{background:var(--fg)} .dots i.now{background:#6a6a66}
+  .lang{flex:none;border:1px solid #2a2a2a;background:none;color:var(--dim);font-size:11px;font-weight:500;
+    letter-spacing:.08em;border-radius:999px;padding:5px 10px;cursor:pointer}
+  .pop{position:absolute;right:16px;top:max(48px,calc(env(safe-area-inset-top) + 34px));z-index:5;
+    background:#121212;border:1px solid #262626;border-radius:18px;padding:16px;width:min(290px,calc(100% - 32px));display:none}
+  .pop.on{display:block;animation:f .15s ease}
+  .pop h6{margin:0 0 8px;font-size:10.5px;font-weight:500;color:var(--faint);letter-spacing:.14em;text-transform:uppercase}
+  .pop h6:not(:first-child){margin-top:16px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid #2e2e2e;background:none;border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:400;cursor:pointer;color:var(--dim)}
+  .chip.on{background:var(--fg);color:#0a0a0a;border-color:var(--fg);font-weight:500}
+
+  /* question */
+  .q,.tile,.res,.row,.gap{overflow-wrap:break-word;hyphens:manual}
+  .q{flex:none;margin-top:auto;padding:8px 10px 26px;text-align:center}
+  .es{font-size:clamp(21px,5.6vw,26px);line-height:1.25;font-weight:500;letter-spacing:-.012em;text-wrap:balance}
+  .ru{margin-top:9px;font-size:13.5px;line-height:1.35;color:var(--dim);font-weight:400;text-wrap:balance}
+  .hint{margin-top:14px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+
+  /* answer cells: all identical, so nothing hints at a "right" one */
+  .tiles{flex:none;margin-bottom:auto;display:grid;gap:8px;grid-template-columns:1fr 1fr;
+    grid-auto-rows:clamp(88px,15dvh,124px)}
+  .tile{border:1px solid var(--cell-line);border-radius:20px;background:var(--cell);text-align:center;padding:0 14px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;
+    transition:transform .12s ease,background .18s ease,border-color .18s ease,color .18s ease}
+  .tile:active{transform:scale(.97);background:var(--cell-hi)}
+  .tile .a{font-size:clamp(15.5px,4.3vw,18px);font-weight:500;line-height:1.22;letter-spacing:-.005em;text-wrap:balance}
+  .tile .b{font-size:12px;color:var(--dim);margin-top:5px;line-height:1.25;text-wrap:balance}
+  .tile.picked{background:var(--fg);border-color:var(--fg);color:#0a0a0a}
+  .tile.picked .b{color:#5a5a56}
+
+  /* result */
+  .res{flex:1;overflow:auto;padding:22px 4px 10px;min-height:0;text-align:center;scrollbar-width:none}
+  .res::-webkit-scrollbar{display:none}
+  .kick{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.16em}
+  .big{font-size:clamp(32px,9vw,42px);font-weight:600;line-height:1.05;letter-spacing:-.025em;margin-top:12px;text-wrap:balance}
+  .sub2{font-size:16px;color:var(--dim);margin-top:6px}
+  .pct{display:inline-block;margin-top:14px;font-size:13px;font-weight:500;color:var(--fg);
+    border:1px solid #2e2e2e;border-radius:999px;padding:4px 12px;font-variant-numeric:tabular-nums}
+  .tie{margin-top:10px;font-size:12.5px;color:var(--dim)}
+  .tag{margin-top:18px;font-size:16px;line-height:1.4;font-weight:400;text-wrap:balance}
+  .tagru{font-size:13.5px;color:var(--dim);margin-top:4px;line-height:1.35;text-wrap:balance}
+  .gap{margin-top:22px;padding:16px 16px 14px;border-radius:18px;background:var(--card);border:1px solid #1c1c1c;
+    font-size:13.5px;line-height:1.45;color:#cfceca;text-wrap:pretty}
+  .gap h5{margin:0 0 10px;font-size:10.5px;font-weight:500;color:var(--faint);letter-spacing:.14em;text-transform:uppercase}
+  .gap h5:not(:first-child){margin-top:16px}
+  .gap b{color:var(--fg);font-weight:500}
+  .gap .ok b{color:var(--fg)}
+  .ln{margin-bottom:10px} .ln:last-child{margin-bottom:0}
+  .ln2{display:block;color:var(--dim);margin-top:2px;font-size:12.5px}
+  .list{margin-top:26px;display:grid;gap:6px}
+  .row{cursor:pointer;padding:10px 4px;border-radius:14px;transition:background .15s}
+  .row:active{background:#111}
+  .row .n{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px;font-weight:500}
+  .row .n small{font-weight:400;color:var(--dim);font-size:12px;margin:0}
+  .row .n em{font-style:normal;color:var(--dim);font-weight:400;font-size:12.5px;font-variant-numeric:tabular-nums}
+  .bar{height:3px;border-radius:2px;background:#1e1e1e;margin:8px auto 0;max-width:260px;overflow:hidden}
+  .bar b{display:block;height:100%;border-radius:2px;background:#4a4a47;width:0;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+  .row.t1 .bar b{background:var(--fg)} .row.t2 .bar b{background:#b3b2ad} .row.t3 .bar b{background:#7d7c78}
+  .det{display:none;margin-top:10px}
+  .row.open .det{display:block}
+  .row .gap{margin-top:12px}
+  .tapnote{margin-top:14px;font-size:12px;color:var(--faint);text-wrap:pretty}
+  .note{margin-top:22px;font-size:11.5px;color:var(--faint);line-height:1.5;text-wrap:pretty}
+  .again{flex:none;margin-top:10px;border:0;border-radius:18px;padding:15px;font-size:15.5px;font-weight:600;
+    background:var(--fg);color:#0a0a0a;cursor:pointer;transition:transform .12s}
+  .again:active{transform:scale(.98)}
+  .again small{display:block;font-size:12px;font-weight:400;color:#5a5a56;margin-top:2px}
+  .intro{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:0 10px;min-height:0}
+  .intro .ttl{font-size:clamp(30px,8.4vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.08;text-wrap:balance}
+  .intro .ttl2{font-size:15px;color:var(--dim);margin-top:6px}
+  .intro .ld{margin-top:22px;font-size:16.5px;font-weight:400;line-height:1.35;text-wrap:balance}
+  .intro .ab{margin-top:12px;font-size:14.5px;line-height:1.5;color:#c9c8c4;text-wrap:pretty}
+  .intro .hw{margin-top:12px;font-size:13.5px;line-height:1.45;color:var(--dim);text-wrap:balance}
+  .intro .s2{display:block;font-size:12.5px;color:var(--faint);margin-top:4px;font-weight:400}
+  .intro .tm{margin-top:26px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+  .gwrap{flex:none;margin-bottom:auto;display:flex;flex-direction:column;align-items:center;gap:18px}
+  .gcv{width:min(100%,40dvh,360px);aspect-ratio:1;border-radius:20px;background:#111;border:1px solid #1f1f1f;touch-action:none;display:block}
+  .grange{-webkit-appearance:none;appearance:none;width:min(100%,360px);height:28px;background:none;margin:0}
+  .grange::-webkit-slider-runnable-track{height:2px;background:#2e2e2e;border-radius:1px}
+  .grange::-moz-range-track{height:2px;background:#2e2e2e}
+  .grange::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--fg);margin-top:-12px;border:0}
+  .grange::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--fg);border:0}
+  .gnext{width:min(100%,360px);margin-top:0}
+  .fade{animation:f .3s ease}
+  @keyframes f{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <button class="back" id="back" aria-label="Back">←</button>
+    <div class="dots" id="dots"></div>
+    <button class="lang" id="langBtn" aria-label="Language">ES</button>
+  </div>
+  <div class="pop" id="pop"></div>
+  <div id="main" style="display:contents"></div>
+</div>
+
+<script>
+/* Modelo: 12 dimensiones ocultas (posición 0..3). Cada pregunta mide UNA dimensión (d) con un
+   ruido propio (tau: cuanto más indirecta la pregunta, mayor). Cada tradición tiene una posición
+   típica (p) y una tolerancia interna (s: cuánto varían sus creyentes). Cercanía =
+   100·exp(−media[(respuesta − p)² / (s² + tau²)]). Las dimensiones con dos preguntas se miden dos veces. */
+const LANGS = ["es","ru","en"];
+const LNAME = {es:"Español", ru:"Русский", en:"English"};
+
+const STR = {
+  kick:["Tu espejo más cercano","Ближайшее зеркало","Your closest mirror"],
+  differ:["En qué te separas","В чём расходитесь","Where you differ"],
+  agree:["En qué coincides","В чём совпадаете","Where you agree"],
+  you:["Tú","Ты","You"],
+  tie:["Casi empate: ","Почти вничью: ","Almost tied: "],
+  tap:["Toca una tradición para ver en qué coincides y en qué no.","Нажмите на традицию, чтобы увидеть, в чём вы совпадаете и расходитесь.","Tap a tradition to see where you agree and differ."],
+  note:["Es un espejo, no un veredicto: mide cercanía de ideas según perfiles simplificados, no fe ni pertenencia.",
+        "Это зеркало, а не приговор: оно измеряет близость идей по упрощённым профилям, а не веру или принадлежность.",
+        "It's a mirror, not a verdict: it measures closeness of ideas against simplified profiles, not faith or belonging."],
+  again:["Otra vez","Ещё раз","Again"],
+  title:["Caminos","Пути","Paths"],
+  next:["Seguir","Дальше","Next"],
+  lead:["32 momentos cotidianos mostrarán a qué enseñanza estás más cerca.","32 бытовых момента покажут, к какому учению вы ближе.","32 everyday moments show which teaching you're closest to."],
+  how:["Responde sin pensar.","Отвечайте не думая.","Answer without thinking."],
+  time:["2 minutos","2 минуты","2 minutes"],
+  start:["Empezar","Начать","Start"],
+  hint:["Lo primero que sientas","Первое, что откликнулось","Go with your first feeling"],
+  main:["Idioma","Язык","Language"],
+  sub:["Con subtítulo","С подписью","Small caption"],
+  none:["no","нет","off"]
+};
+
+const DIM = [
+  ["Lo trascendente","Трансцендентное","The transcendent"], ["El yo","Я","The self"], ["La muerte","Смерть","Death"],
+  ["El sufrimiento","Страдание","Suffering"], ["La autoridad","Авторитет","Authority"], ["El camino","Путь","The path"],
+  ["La raíz de la ética","Корень этики","The root of ethics"], ["La comunidad","Община","Community"],
+  ["El mundo y sus placeres","Мир и его радости","The world and its pleasures"],
+  ["La historia","История","History"], ["La naturaleza humana","Природа человека","Human nature"], ["Otros caminos","Другие пути","Other paths"]
+];
+
+/* Qué significa cada posición 0..3 en cada dimensión: STANCE[dimensión][posición] = [es, ru, en] */
+const STANCE = [
+ [["nada más allá de la naturaleza","ничего за пределами природы","nothing beyond nature"],["un orden impersonal","безличный порядок","an impersonal order"],["una conciencia única de fondo","единое сознание в основе","one underlying consciousness"],["un Dios personal","личный Бог","a personal God"]],
+ [["el yo es una ilusión","«я» — иллюзия","the self is an illusion"],["un cuerpo-mente mortal","смертное тело-ум","a mortal body-mind"],["parte de algo mayor","часть чего-то большего","part of something greater"],["un alma única y eterna","единственная вечная душа","a unique eternal soul"]],
+ [["el final","конец","the end"],["volver al ciclo de la naturaleza","возврат в круговорот природы","return to nature's cycle"],["renacer","перерождение","rebirth"],["juicio y vida eterna","суд и вечная жизнь","judgment and eternal life"]],
+ [["un problema por resolver","проблема, которую нужно решить","a problem to solve"],["una estación que pasa","время года, которое пройдёт","a season that passes"],["nace del aferramiento: hay que verlo","рождается из цепкости: надо увидеть","born of clinging, to be seen through"],["tiene sentido y pide confianza","имеет смысл и просит доверия","has meaning, asks for trust"]],
+ [["razón y pruebas","разум и доказательства","reason and evidence"],["la propia experiencia","собственный опыт","your own experience"],["un maestro y su linaje","учитель и живая преемственность","a teacher and living lineage"],["el texto sagrado y la tradición","священный текст и предание","scripture and tradition"]],
+ [["actuar en el mundo","действие в мире","acting in the world"],["fluir sin forzar","течь, не форсируя","flowing without forcing"],["meditar y entrenar la mente","медитация, тренировка ума","meditation, training the mind"],["devoción y oración","преданность и молитва","devotion and prayer"]],
+ [["el bienestar de todos","благополучие всех","everyone's well-being"],["el orden de la naturaleza","порядок природы","nature's order"],["la compasión","сострадание","compassion"],["la ley divina","божественный закон","divine law"]],
+ [["en soledad","в одиночестве","alone"],["con pocas personas cercanas","с несколькими близкими","with a few close people"],["una comunidad que practica","община, которая практикует","a practising community"],["una tradición con ritos","традиция с обрядами","a tradition with rites"]],
+ [["disfrutarlo a fondo","наслаждаться сполна","enjoy it fully"],["con medida, sin perseguir ni huir","с мерой, не гнаться и не бежать","moderation, no chasing or fleeing"],["con atención, sin depender","осознанно, не завися","mindful use, no dependence"],["renunciar a él","отречься","renunciation"]],
+ [["sin rumbo ni destino","без направления и судьбы","no direction or fate"],["círculos que se repiten","повторяющиеся круги","repeating cycles"],["un círculo con salida","круг с выходом","a cycle with an exit"],["una línea hacia un final","линия к концу","a line toward an end"]],
+ [["una hoja en blanco","чистый лист","a blank slate"],["bueno, luego dañado por el mundo","добр, потом испорчен миром","good, then spoiled by the world"],["nublado por la ignorancia","затуманен неведением","clouded by ignorance"],["herido de origen, necesita redención","рождён с раной, нужно искупление","born wounded, needs redemption"]],
+ [["quizá todos se equivocan","возможно, все ошибаются","perhaps all are wrong"],["todos suben a la misma cumbre","все пути ведут на одну вершину","all paths reach one peak"],["muchos sirven, uno funciona mejor","многие годятся, один работает лучше","many work, one works best"],["un solo camino verdadero","один истинный путь","one true path"]]
+];
+
+/* d = dimensión; tau = ruido. g = tarea gráfica (valor continuo 0..3). */
+const Q = [
+ { d:5, tau:.8, q:["Tarde libre.","Свободный вечер.","A free evening."],
+   o:[["Algo útil","Сделать что-то полезное","Do something useful"],["Pasear sin rumbo","Бродить без цели","Wander aimlessly"],["Silencio, a solas","Тишина, один","Silence, alone"],["Cantar y agradecer","Петь и благодарить","Sing and give thanks"]] },
+ { d:1, tau:.9, q:["Por la mañana, en el espejo ves…","Утром в зеркале ты видишь…","In the morning mirror you see…"],
+   o:[["Un montón de hábitos","Набор привычек","A heap of habits"],["Un cuerpo","Тело","A body"],["Algo más grande","Что-то большее","Something bigger"],["A mí, único","Меня, единственного","Me, one of a kind"]] },
+ { d:3, tau:.8, q:["Atasco, y llegas tarde.","Пробка, и ты опаздываешь.","Traffic jam, and you're late."],
+   o:[["Busco otra ruta","Ищу объезд","I look for a detour"],["Pues espero","Ну, постою","Well, I wait"],["Noto cómo me enfado","Замечаю, как злюсь","I notice my anger"],["Será por algo","Значит, так надо","It's meant to be"]] },
+ { d:0, tau:1, g:"sky", q:["El cielo de noche. Hazlo como lo sientes.","Ночное небо. Сделай его таким, как чувствуешь.","The night sky. Make it the way you feel it."] },
+ { d:6, tau:.7, q:["Te dieron cambio de más. Lo devuelves porque…","Дали лишнюю сдачу. Вернёшь, потому что…","You got extra change. You return it because…"],
+   o:[["Así ganamos todos","Так всем лучше","It's better for everyone"],["Es lo natural","Так естественно","It's only natural"],["A la cajera le dolería","Кассиру было бы больно","The cashier would be hurt"],["No se toma lo ajeno","Чужое брать нельзя","You don't take what's not yours"]] },
+ { d:4, tau:.7, q:["Un plato desconocido. ¿Lo pruebas?","Незнакомое блюдо. Будешь?","An unfamiliar dish. Will you try it?"],
+   o:[["Leo los ingredientes","Прочту состав","I read the ingredients"],["Lo pruebo yo","Попробую сам","I taste it myself"],["Si el cocinero lo come","Если повар сам ест","If the cook eats it"],["Si es el de siempre","Если так принято","If it's the traditional one"]] },
+ { d:2, tau:.6, q:["Un cementerio antiguo.","Старое кладбище.","An old cemetery."],
+   o:[["Piedras y olvido","Камни и забвение","Stones and oblivion"],["Todos volvieron a la tierra","Все вернулись в землю","All returned to the earth"],["Siguen en otra forma","Продолжают в другой форме","They go on in another form"],["Esperan algo","Ждут чего-то","They're waiting for something"]] },
+ { d:10, tau:.8, q:["Dos niños se pelean por un juguete.","Двое детей дерутся из-за игрушки.","Two kids fight over a toy."],
+   o:[["Así aprenden","Так учатся","That's how they learn"],["El mundo los estropea","Мир их портит","The world spoils them"],["No ven más allá","Не видят дальше носа","They can't see past their nose"],["Está en nuestra naturaleza","Это у нас в природе","It's in our nature"]] },
+ { d:7, tau:1, g:"crowd", q:["Pon el punto blanco donde estés a gusto.","Поставь белую точку туда, где тебе хорошо.","Put the white dot where you feel good."] },
+ { d:8, tau:.7, q:["Tu postre favorito.","Любимый десерт.","Your favourite dessert."],
+   o:[["¡Otro trozo!","Ещё кусочек!","Another piece!"],["Uno, y basta","Один — и хватит","One, and that's it"],["Despacio, cada sabor","Медленно, каждый вкус","Slowly, every taste"],["Paso sin él","Легко обхожусь без него","I easily skip it"]] },
+ { d:0, tau:.8, q:["Turbulencia fuerte en el avión.","Сильная тряска в самолёте.","Heavy turbulence on the plane."],
+   o:[["Es solo física","Это просто физика","It's just physics"],["Pasará lo que tenga que pasar","Будет как будет","Whatever happens, happens"],["Soy parte de todo esto","Я часть всего этого","I'm part of all this"],["Pido que todo salga bien","Прошу, чтобы обошлось","I ask that it turns out fine"]] },
+ { d:5, tau:.8, q:["Media hora libre por la mañana.","Полчаса утром до дел.","Half an hour free in the morning."],
+   o:[["Lista de tareas","Список дел","To-do list"],["Café y ventana","Кофе и окно","Coffee and a window"],["Sentado, ojos cerrados","Сижу с закрытыми глазами","Sitting, eyes closed"],["Agradezco el día","Благодарю за день","Give thanks for the day"]] },
+ { d:11, tau:.8, q:["Tu amigo dice: «mi café es el mejor».","Друг: «моё кафе — лучшее».","Your friend says: “my café is the best.”"],
+   o:[["Ninguno es el mejor","Лучшего не бывает","None is the best"],["Cada uno a su manera","Каждое по-своему","Each in its own way"],["Hay uno mejor, otros valen","Есть лучшее, остальные тоже ничего","There's a best; others are fine"],["Solo uno es el mejor","Лучшее — одно","Only one is the best"]] },
+ { d:1, tau:.6, q:["Si borraran tu memoria y tus hábitos, ¿qué quedaría?","Если стереть память и привычки, что останется?","If your memory and habits were erased, what would remain?"],
+   o:[["Nada","Ничего","Nothing"],["Solo el cuerpo","Только тело","Just the body"],["Algo que mira también desde los otros","То, что смотрит и из других","Something that looks out through others too"],["Yo mismo, mi alma","Я сам, моя душа","Myself, my soul"]] },
+ { d:9, tau:1, g:"time", q:["El tiempo. ¿Qué forma tiene?","Время. Какой у него рисунок?","Time. What shape does it have?"] },
+ { d:3, tau:.8, q:["Te enfermas una semana entera.","Заболел на целую неделю.","You're ill for a whole week."],
+   o:[["Me trato a fondo","Лечусь по полной","I treat it fully"],["Descanso, ya pasará","Отлёживаюсь, пройдёт","I rest, it'll pass"],["Miro qué en mí se resiste","Смотрю, что во мне сопротивляется","I watch what in me resists"],["Me llega por algo","Это мне зачем-то дано","It came to me for a reason"]] },
+ { d:6, tau:.7, q:["¿Por qué no mientes a un amigo?","Почему не врёшь другу?","Why don't you lie to a friend?"],
+   o:[["Al final todo se estropea","Ложь в итоге всё портит","In the end it ruins things"],["Mentir no es natural","Враньё неестественно","Lying is unnatural"],["Le dolería","Ему было бы больно","It would hurt him"],["Hay cosas que no se hacen","Есть то, чего нельзя","Some things just aren't done"]] },
+ { d:4, tau:.7, q:["Dos médicos te aconsejan lo contrario.","Два врача советуют противоположное.","Two doctors give opposite advice."],
+   o:[["Busco estudios","Ищу исследования","I look for studies"],["Escucho a mi cuerpo","Слушаю своё тело","I listen to my body"],["Voy a quien confío hace años","К тому, кому давно доверяю","To the one I've trusted for years"],["Como siempre se hizo en casa","Как в семье всегда лечились","As my family always did"]] },
+ { d:2, tau:.7, q:["Murió el perro de unos amigos. ¿Qué le dices a su hijo?","Умер пёс у друзей. Что скажешь их ребёнку?","Friends' dog died. What do you tell their child?"],
+   o:[["Ya no está, pero lo recordamos","Его больше нет, но мы помним","He's gone, but we remember"],["Volvió a la tierra, crecerán flores","Вернулся в землю, вырастут цветы","He went back to the earth; flowers will grow"],["Nacerá otra vez, como otro","Он ещё родится — кем-то другим","He'll be born again, as someone else"],["Está en un buen lugar","Он в хорошем месте","He's in a good place"]] },
+ { d:8, tau:1, g:"enough", q:["¿Cuánto es justo lo suficiente?","Сколько — в самый раз?","How much is just enough?"] },
+ { d:5, tau:.8, q:["Una época difícil. ¿Qué te ayuda?","Трудный период. Что помогает?","A hard time. What helps?"],
+   o:[["Ponerme manos a la obra","Взяться за дело","Getting to work"],["No resistirme, dejarme llevar","Не сопротивляться, плыть","Not resisting, drifting"],["Observar la mente","Наблюдать за умом","Watching the mind"],["Pedir ayuda desde dentro","Молитва, просьба о помощи","Prayer, asking for help"]] },
+ { d:7, tau:.7, q:["Una fiesta. ¿Dónde estás?","Праздник. Где ты?","A celebration. Where are you?"],
+   o:[["En casa, solo","Дома, один","At home, alone"],["Con dos amigos","С двумя друзьями","With two friends"],["Con mi gente de siempre","С моими, кто всегда рядом","With my usual people"],["En la gran mesa común","За большим общим столом","At the big communal table"]] },
+ { d:10, tau:.7, q:["Un niño pequeño te miente a la cara.","Маленький ребёнок врёт, глядя в глаза.","A small child lies to your face."],
+   o:[["Prueba cómo funciona el mundo","Проверяет, как устроен мир","Testing how the world works"],["Alguien se lo enseñó","Его этому научили","Someone taught him"],["Aún no entiende las consecuencias","Ещё не понимает последствий","Doesn't grasp consequences yet"],["Eso hay en todos nosotros","Это есть в каждом из нас","That's in all of us"]] },
+ { d:1, tau:1, g:"self", q:["Esto eres tú. Encuentra tu forma.","Это ты. Найди свой вид.","This is you. Find your form."] },
+ { d:4, tau:.8, q:["Aprendes un oficio nuevo. ¿Cómo?","Учишься новому ремеслу. Как?","Learning a new craft. How?"],
+   o:[["Con los mejores libros y vídeos","По лучшим книгам и видео","From the best books and videos"],["Solo, probando","Сам, методом проб","Alone, by trial"],["Con un maestro, años","У одного мастера, годами","With one master, for years"],["Como en la escuela antigua","Как принято в старой школе","The old-school way"]] },
+ { d:3, tau:.9, q:["Se rompe tu móvil el día antes de un plazo.","Сломался телефон за день до дедлайна.","Your phone breaks the day before a deadline."],
+   o:[["Lo arreglo","Чиню","I fix it"],["Pasará","Пройдёт","It'll pass"],["¿Por qué me agobia tanto?","Почему меня это так держит?","Why does it grip me so?"],["Algo querrá enseñarme","Зачем-то это нужно","It's here to teach me"]] },
+ { d:0, tau:.9, q:["Piensas en alguien… y te llama.","Подумал о человеке — и он позвонил.","You think of someone… and they call."],
+   o:[["Casualidad","Совпадение","Coincidence"],["Hay un patrón","Закономерность","There's a pattern"],["Todo está conectado","Всё связано","Everything connects"],["Es una señal","Это знак","It's a sign"]] },
+ { d:6, tau:.7, q:["Un vecino echó un gatito a la calle. ¿Por qué está mal?","Сосед выкинул котёнка на улицу. Почему это плохо?","A neighbour threw a kitten out. Why is it wrong?"],
+   o:[["La sociedad se vuelve más dura","Общество становится жёстче","Society gets harder"],["Va contra la naturaleza","Это против природы","It's against nature"],["El gatito tiene miedo y frío","Котёнку страшно и холодно","The kitten is scared and cold"],["Es pecado","Это грех","It's a sin"]] },
+ { d:2, tau:1, g:"line", q:["Una línea termina. ¿Cómo?","Линия заканчивается. Как?","A line ends. How?"] },
+ { d:9, tau:.8, q:["Lees noticias de hace cien años.","Читаешь новости столетней давности.","You read news from a hundred years ago."],
+   o:[["Puro caos","Сплошной хаос","Pure chaos"],["Todo se repite","Всё повторяется","Everything repeats"],["Se repite, pero hay salida","Повторяется, но выйти можно","It repeats, but there's a way out"],["Vamos hacia algo","Мы куда-то идём","We're heading somewhere"]] },
+ { d:8, tau:.8, q:["Te regalan unas vacaciones de lujo total.","Тебе дарят отпуск с любой роскошью.","You're gifted a holiday of total luxury."],
+   o:[["Lo disfruto todo a tope","Беру всё по полной","I enjoy it all to the max"],["Un poco, sin empacharme","Понемногу, чтобы не пресытиться","A little, without overdoing it"],["Me alegra, pero sin eso también","Рад, но и без этого хорошо","Glad, but fine without it too"],["Lo rechazo, no me hace falta","Откажусь, мне не нужно","I'd decline, I don't need it"]] },
+ { d:11, tau:.8, q:["Dos abuelas discuten cuál receta de sopa es la buena.","Две бабушки спорят, чей рецепт супа правильный.","Two grannies argue whose soup recipe is the right one."],
+   o:[["Las dos se lo inventan","Обе выдумывают","Both are making it up"],["Las dos tienen razón","Обе правы","Both are right"],["Una es un poco mejor","Одна чуть лучше","One is a bit better"],["Solo una es la buena","Правильный — только один","Only one is right"]] }
+];
+
+/* ======================= tareas gráficas ======================= */
+const GFX = {
+  /* cielo: 0 vacío · 1 orden de estrellas · 2 resplandor que lo llena todo · 3 una luz única */
+  sky(g, w, h, t, seed){
+    const R = mulberry(seed), a = k => Math.max(0, 1 - Math.abs(t - k));
+    if (a(0)) { g.globalAlpha = a(0); g.strokeStyle = "#333"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, h*.82); g.lineTo(w, h*.82); g.stroke(); }
+    if (a(1)) { g.globalAlpha = a(1); g.fillStyle = "#ddd"; const n = 9;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { g.beginPath(); g.arc((x+.5)*w/n, (y+.5)*h/n, 1.6, 0, 7); g.fill(); } }
+    if (a(2)) { g.globalAlpha = a(2); const gr = g.createRadialGradient(w/2, h/2, 0, w/2, h/2, w*.75);
+      gr.addColorStop(0, "rgba(236,235,232,.55)"); gr.addColorStop(1, "rgba(236,235,232,.12)"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = "rgba(255,255,255,.5)"; for (let k = 0; k < 120; k++) { g.beginPath(); g.arc(R()*w, R()*h, .9, 0, 7); g.fill(); } }
+    if (a(3)) { g.globalAlpha = a(3); const gr = g.createRadialGradient(w/2, h*.42, 0, w/2, h*.42, w*.3);
+      gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.12, "rgba(255,255,255,.8)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    g.globalAlpha = 1;
+  },
+  /* tú: 0 partículas sueltas · 1 un círculo cerrado · 2 círculo que se funde en un halo grande · 3 núcleo brillante y nítido */
+  self(g, w, h, t, seed){
+    const R = mulberry(seed), a = k => Math.max(0, 1 - Math.abs(t - k)), cx = w/2, cy = h/2, r = w*.16;
+    if (a(0)) { g.globalAlpha = a(0); g.fillStyle = "#cfcfcb"; for (let k = 0; k < 70; k++) { const an = R()*7, d = Math.sqrt(R())*w*.38; g.beginPath(); g.arc(cx+Math.cos(an)*d, cy+Math.sin(an)*d, 1.5+R()*1.5, 0, 7); g.fill(); } }
+    if (a(1)) { g.globalAlpha = a(1); g.strokeStyle = "#ecebe8"; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); }
+    if (a(2)) { g.globalAlpha = a(2); const gr = g.createRadialGradient(cx, cy, r*.4, cx, cy, w*.48);
+      gr.addColorStop(0, "rgba(236,235,232,.55)"); gr.addColorStop(1, "rgba(236,235,232,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.setLineDash([3, 6]); g.strokeStyle = "rgba(236,235,232,.6)"; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); g.setLineDash([]); }
+    if (a(3)) { g.globalAlpha = a(3); g.fillStyle = "#fff"; g.beginPath(); g.arc(cx, cy, r*.75, 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+  },
+  /* línea: 0 se corta · 1 baja a la tierra y se ramifica · 2 da la vuelta y sigue · 3 sube y se disuelve en luz */
+  line(g, w, h, t){
+    const a = k => Math.max(0, 1 - Math.abs(t - k)), y = h*.5, x0 = w*.08, xe = w*.5;
+    g.strokeStyle = "#ecebe8"; g.lineWidth = 2.5; g.lineCap = "round";
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(xe, y); g.stroke();
+    if (a(0)) { g.globalAlpha = a(0); g.fillStyle = "#ecebe8"; g.beginPath(); g.arc(xe, y, 4, 0, 7); g.fill(); }
+    if (a(1)) { g.globalAlpha = a(1); g.beginPath(); g.moveTo(xe, y); g.quadraticCurveTo(w*.62, y, w*.64, h*.8); g.stroke();
+      g.lineWidth = 1.2; [[-.1,.92],[.02,.95],[.12,.9],[-.04,.98]].forEach(([dx, yy]) => { g.beginPath(); g.moveTo(w*.64, h*.8); g.lineTo(w*(.64+dx), h*yy); g.stroke(); }); g.lineWidth = 2.5;
+      g.strokeStyle = "#333"; g.beginPath(); g.moveTo(0, h*.8); g.lineTo(w, h*.8); g.stroke(); g.strokeStyle = "#ecebe8"; }
+    if (a(2)) { g.globalAlpha = a(2); g.beginPath(); g.moveTo(xe, y); g.bezierCurveTo(w*.8, y, w*.8, h*.22, w*.6, h*.22); g.bezierCurveTo(w*.4, h*.22, w*.42, y*1.0, w*.62, h*.62); g.lineTo(w*.92, h*.62); g.stroke(); }
+    if (a(3)) { g.globalAlpha = a(3); const gr = g.createLinearGradient(0, y, 0, 0); gr.addColorStop(0, "rgba(236,235,232,1)"); gr.addColorStop(1, "rgba(236,235,232,0)");
+      g.strokeStyle = gr; g.beginPath(); g.moveTo(xe, y); g.quadraticCurveTo(w*.6, y, w*.62, 0); g.stroke(); g.strokeStyle = "#ecebe8";
+      const gl = g.createRadialGradient(w*.62, 0, 0, w*.62, 0, w*.35); gl.addColorStop(0, "rgba(255,255,255,.5)"); gl.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gl; g.fillRect(0, 0, w, h*.5); }
+    g.globalAlpha = 1;
+  },
+  /* tiempo: 0 garabato · 1 círculo · 2 espiral que se abre · 3 recta con flecha */
+  time(g, w, h, t, seed){
+    const R = mulberry(seed), a = k => Math.max(0, 1 - Math.abs(t - k)), cx = w/2, cy = h/2;
+    g.strokeStyle = "#ecebe8"; g.lineWidth = 2; g.lineCap = g.lineJoin = "round";
+    if (a(0)) { g.globalAlpha = a(0); g.beginPath(); let x = cx, y = cy; g.moveTo(x, y);
+      for (let k = 0; k < 26; k++) { x = Math.max(w*.12, Math.min(w*.88, x + (R()-.5)*w*.35)); y = Math.max(h*.12, Math.min(h*.88, y + (R()-.5)*h*.35)); g.lineTo(x, y); } g.stroke(); }
+    if (a(1)) { g.globalAlpha = a(1); g.beginPath(); g.arc(cx, cy, w*.3, 0, 7); g.stroke(); }
+    if (a(2)) { g.globalAlpha = a(2); g.beginPath(); for (let k = 0; k <= 400; k++) { const an = k/400*Math.PI*5.2, r = w*.04 + an*w*.024; const x = cx + Math.cos(an)*r, y = cy + Math.sin(an)*r; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+    if (a(3)) { g.globalAlpha = a(3); g.beginPath(); g.moveTo(w*.1, h*.62); g.lineTo(w*.88, h*.38); g.stroke();
+      g.beginPath(); g.moveTo(w*.88, h*.38); g.lineTo(w*.8, h*.38); g.moveTo(w*.88, h*.38); g.lineTo(w*.83, h*.45); g.stroke(); }
+    g.globalAlpha = 1;
+  },
+  /* suficiente: muchos puntos grandes (0) → uno pequeño (3) */
+  enough(g, w, h, t, seed){
+    const R = mulberry(seed), f = 1 - t/3, n = Math.max(1, Math.round(1 + 90*f*f)), rr = w*(.012 + .028*f);
+    g.fillStyle = "#ecebe8";
+    if (n === 1) { g.beginPath(); g.arc(w/2, h/2, rr, 0, 7); g.fill(); return; }
+    for (let k = 0; k < n; k++) { const an = R()*7, d = Math.sqrt(R())*w*(.12 + .3*Math.sqrt(f)); g.globalAlpha = .55 + R()*.45;
+      g.beginPath(); g.arc(w/2 + Math.cos(an)*d, h/2 + Math.sin(an)*d, rr*(.6 + R()*.8), 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+  }
+};
+function mulberry(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* multitud: puntos grises en el centro; el blanco se arrastra. Distancia al centro → 3 (centro) … 0 (lejos). */
+function crowdVal(d){ return d <= .3 ? 3 : d <= 1 ? 3 - (d - .3)/.7 : d <= 1.9 ? 2 - (d - 1)/.9 : d <= 2.8 ? 1 - (d - 1.9)/.9 : 0; }
+
+/* n = nombre, t = esencia, p = posición típica en las 12 dimensiones, s = tolerancia (variación interna). */
+const T = [
+ {n:["Budismo","Буддизм","Buddhism"],t:["Ver cómo nace el sufrimiento y soltarlo.","Увидеть, как рождается страдание, и отпустить.","See how suffering arises, and let go."],
+  p:[1,0,2,2,1.5,2,2,2,2,2,2,2], s:[.8,.5,.7,.4,.7,.5,.4,.6,.7,.6,.5,.6]},
+ {n:["Hinduismo","Индуизм","Hinduism"],t:["Un solo Ser con mil rostros y muchos caminos.","Единое Бытие с тысячей лиц и многими путями.","One Being with a thousand faces, many paths."],
+  p:[2,2,2,2,2,2.5,2,2,2,2,1.5,1], s:[.9,.6,.6,.7,.8,.8,.8,.8,.9,.7,.8,.5]},
+ {n:["Cristianismo","Христианство","Christianity"],t:["Un Dios que ama, y redime.","Бог, который любит и искупает.","A God who loves, and redeems."],
+  p:[3,3,3,3,3,3,3,3,1.5,3,3,3], s:[.4,.5,.6,.7,.7,.8,.6,.7,1,.5,.7,.8]},
+ {n:["Islam","Ислам","Islam"],t:["Entrega total a un Dios único.","Полная отдача единому Богу.","Total surrender to one God."],
+  p:[3,3,3,2.5,3,3,3,3,1.5,3,1.5,3], s:[.3,.4,.4,.6,.5,.6,.5,.6,.9,.5,.8,.6]},
+ {n:["Judaísmo","Иудаизм","Judaism"],t:["Alianza, ley y debate sin fin.","Завет, закон и бесконечный спор.","Covenant, law and endless debate."],
+  p:[3,3,2,2.5,2.5,1,3,3,.5,3,1.5,1.5], s:[.7,.6,.9,.8,.8,.9,.7,.8,.8,.8,.8,.8]},
+ {n:["Taoísmo","Даосизм","Taoism"],t:["Fluir con el Tao sin forzar.","Течь с Дао, ничего не форсируя.","Flow with the Tao, without forcing."],
+  p:[1,2,1,1,1,1,1,1,1,1,1,1], s:[.8,.8,.7,.6,.7,.7,.6,.8,.7,.7,.6,.6]},
+ {n:["Confucianismo","Конфуцианство","Confucianism"],t:["Cultivarse y cuidar los vínculos.","Совершенствовать себя и беречь связи.","Cultivate yourself and tend your bonds."],
+  p:[1,1,1,.5,2,0,1,3,0,1,1,1], s:[.8,.6,.8,.6,.7,.6,.7,.6,.7,.8,.7,.6]},
+ {n:["Estoicismo","Стоицизм","Stoicism"],t:["Gobernar el juicio y aceptar lo que no depende de ti.","Править суждением и принимать то, что от тебя не зависит.","Govern your judgment, accept what's not up to you."],
+  p:[1,1.5,1,1,0,1,1,1,1,1,1,1], s:[.8,.8,.8,.6,.7,.8,.7,.8,.6,.8,.7,.7]},
+ {n:["Humanismo secular","Светский гуманизм","Secular humanism"],t:["Razón y compasión, sin cielo.","Разум и сострадание, без неба.","Reason and compassion, no heaven."],
+  p:[0,1,0,0,0,0,0,1,0,0,.5,1], s:[.4,.6,.5,.7,.5,.7,.6,.9,.8,.7,.7,.8]},
+ {n:["Existencialismo","Экзистенциализм","Existentialism"],t:["Sin guion: eliges y respondes.","Без сценария: выбираешь и отвечаешь.","No script: you choose and answer for it."],
+  p:[0,1,0,1,1,0,.5,.5,.5,0,0,1], s:[.6,.7,.5,.8,.7,.8,.8,.8,.9,.7,.8,.8]},
+ {n:["Sufismo","Суфизм","Sufism"],t:["El amor como camino hacia lo Divino.","Любовь как путь к Божественному.","Love as the road to the Divine."],
+  p:[3,2.5,3,2,2.5,3,2.5,2,2.5,2.5,1.5,2], s:[.5,.6,.5,.7,.7,.5,.7,.7,.8,.7,.7,.8]},
+ {n:["Sijismo","Сикхизм","Sikhism"],t:["Un Dios sin forma, servicio y trabajo honesto.","Бог без образа, служение и честный труд.","A formless God, service and honest work."],
+  p:[2.5,2.5,2,2,3,2.5,2.5,3,.5,2,1.5,1.5], s:[.6,.7,.7,.7,.6,.7,.7,.6,.7,.8,.8,.7]},
+ {n:["Jainismo","Джайнизм","Jainism"],t:["No dañar nada, jamás.","Не вредить ничему, никогда.","Harm nothing, ever."],
+  p:[.5,2,2,2,2.5,2.5,3,2,3,2,2,1.5], s:[.8,.6,.5,.6,.7,.6,.4,.7,.5,.7,.7,.7]},
+ {n:["Chamanismo y animismo","Шаманизм и анимизм","Shamanism and animism"],t:["Un mundo vivo, lleno de espíritus.","Живой мир, полный духов.","A living world, full of spirits."],
+  p:[1.5,2,1.5,1.5,1,1.5,1,2,.5,1,1,1], s:[.8,.8,.8,.8,.8,.8,.9,.8,.8,.8,.8,.8]},
+ {n:["Gnosticismo y hermetismo","Гностицизм и герметизм","Gnosticism and hermeticism"],t:["Una chispa divina cautiva: despertar por el conocimiento.","Божественная искра в плену: пробуждение через знание.","A captive divine spark: awakening through knowledge."],
+  p:[2.5,2.5,2.5,2.5,1,2,1.5,1,3,2,2,1.5], s:[.7,.7,.7,.7,.7,.8,.8,.8,.6,.8,.7,.8]},
+ {n:["Fe bahaʼí","Бахаи","Bahá'í Faith"],t:["Unidad de Dios, de las religiones y de la humanidad.","Единство Бога, религий и человечества.","The oneness of God, religions and humanity."],
+  p:[3,3,3,2.5,3,2.5,3,3,.5,3,1,1.5], s:[.5,.5,.5,.7,.6,.7,.5,.6,.8,.5,.7,.6]},
+ {n:["Espiritualidad personal (New Age)","Личная духовность (нью-эйдж)","Personal spirituality (New Age)"],t:["Energía, intuición y tu propio camino.","Энергия, интуиция и собственный путь.","Energy, intuition and your own path."],
+  p:[2,2,2,1.5,1,1.5,2,.5,.5,1.5,1,1], s:[.9,.8,.8,.9,.7,.9,.8,.9,.9,.9,.8,.6]}
+];
+
+const COL = ["c0","c1","c2","c3"];
+const $ = s => document.querySelector(s);
+const main = $("#main"), dots = $("#dots"), back = $("#back"), pop = $("#pop"), langBtn = $("#langBtn");
+
+/* --- idioma: principal = idioma del navegador; subtítulo opcional --- */
+let L = { main: "en", sub: null };
+(function initLang(){
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("camino-lang") || "null"); } catch(e){}
+  if (saved && LANGS.includes(saved.main) && (saved.sub === null || LANGS.includes(saved.sub))) { L = saved; return; }
+  const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]);
+  for (const p of prefs) { const c = String(p).slice(0,2).toLowerCase(); if (LANGS.includes(c)) { L.main = c; break; } }
+})();
+function saveLang(){ try { localStorage.setItem("camino-lang", JSON.stringify(L)); } catch(e){} }
+/* --- tipografía: sin preposiciones colgantes, raya pegada a la palabra anterior, sin palabra suelta al final --- */
+const GLUE = {
+  ru: new Set("в во к ко с со у о об от до по за из на не ни и а но да же ли бы над под при без про для".split(" ")),
+  es: new Set("a y o u e de en el la lo me mi tu su un no se te es con por sin del los las una mis tus".split(" ")),
+  en: new Set("a an i to of in on at is it by or if as my we do so the and for but not".split(" "))
+};
+function tp(s, c){
+  if (!s) return s;
+  const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
+  const w = s.slice(lead.length, s.length - trail.length).split(" ");
+  if (w.length < 2) return s;
+  const set = GLUE[c] || new Set();
+  let out = w[0];
+  for (let j = 1; j < w.length; j++) {
+    const prev = w[j - 1].replace(/^[«„“(¿¡]+|[»”)?!.,:;]+$/g, "").toLowerCase();
+    const glue = set.has(prev) || w[j] === "—" || (j === w.length - 1 && w.length >= 3);
+    out += (glue ? "\u00A0" : " ") + w[j];
+  }
+  return lead + out + trail;
+}
+const li = c => LANGS.indexOf(c);
+const big = a => tp(a[li(L.main)], L.main);
+const small = a => L.sub ? tp(a[li(L.sub)], L.sub) : "";
+
+function renderLangUI(){
+  document.documentElement.lang = L.main;
+  document.title = ({es:"Caminos", ru:"Пути", en:"Paths"})[L.main];
+  langBtn.textContent = L.main.toUpperCase() + (L.sub ? "·" + L.sub.toUpperCase() : "");
+  const m = li(L.main);
+  pop.innerHTML = `
+    <h6>${STR.main[m]}</h6>
+    <div class="chips">${LANGS.map(c => `<button class="chip ${c === L.main ? 'on' : ''}" data-m="${c}">${LNAME[c]}</button>`).join("")}</div>
+    <h6>${STR.sub[m]}</h6>
+    <div class="chips">
+      <button class="chip ${!L.sub ? 'on' : ''}" data-s="">${STR.none[m]}</button>
+      ${LANGS.filter(c => c !== L.main).map(c => `<button class="chip ${c === L.sub ? 'on' : ''}" data-s="${c}">${LNAME[c]}</button>`).join("")}
+    </div>`;
+  pop.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+    L.main = b.dataset.m; if (L.sub === L.main) L.sub = null; changed();
+  });
+  pop.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { L.sub = b.dataset.s || null; changed(); });
+}
+function changed(){ saveLang(); renderLangUI(); rerender(); }
+langBtn.onclick = e => { e.stopPropagation(); pop.classList.toggle("on"); };
+document.addEventListener("click", e => { if (!pop.contains(e.target) && e.target !== langBtn) pop.classList.remove("on"); });
+
+/* --- test --- */
+let i = 0, ans = [], perm = [], gv = [];
+function shuffle(a){ a = a.slice(); for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; }
+function reset(){ i = 0; ans = []; gv = []; perm = Q.map(() => shuffle([0,1,2,3])); }
+
+let started = false;
+function showIntro(){
+  dots.innerHTML = ""; back.classList.remove("on");
+  const two = (k, cls) => `<div class="${cls} fade">${big(STR[k])}${L.sub ? `<span class="s2">${small(STR[k])}</span>` : ""}</div>`;
+  main.innerHTML = `
+    <div class="intro fade">
+      <div class="ttl">${big(STR.title)}</div>
+      ${L.sub ? `<div class="ttl2">${small(STR.title)}</div>` : ""}
+      ${two("lead","ld")}${two("how","hw")}
+    </div>
+    <button class="again" id="go">${big(STR.start)}${L.sub ? `<small>${small(STR.start)}</small>` : ""}</button>`;
+  $("#go").onclick = () => { started = true; reset(); showQ(); };
+}
+
+function renderDots(){
+  dots.innerHTML = Q.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join("");
+  back.classList.toggle("on", i > 0 && i < Q.length);
+}
+
+function showG(q){
+  const seed = 1000 + i * 7919;
+  main.innerHTML = `
+    <div class="q fade"><div class="es">${big(q.q)}</div>${L.sub ? `<div class="ru">${small(q.q)}</div>` : ""}</div>
+    <div class="gwrap fade">
+      <canvas class="gcv" id="gcv"></canvas>
+      ${q.g === "crowd" ? "" : `<input class="grange" id="grg" type="range" min="0" max="300" step="1">`}
+      <button class="again gnext" id="gnx">${big(STR.next)}${L.sub ? `<small>${small(STR.next)}</small>` : ""}</button>
+    </div>`;
+  const cv = $("#gcv"), g = cv.getContext("2d"), dpr = Math.min(3, window.devicePixelRatio || 1);
+  const sz = () => { const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr; return r.width; };
+  let W = sz();
+  if (q.g === "crowd") {
+    const Rr = mulberry(seed), pts = Array.from({length: 14}, () => { const an = Rr()*7, d = Math.sqrt(Rr()) * .17; return [.5 + Math.cos(an)*d, .5 + Math.sin(an)*d]; });
+    if (!gv[i]) { const an = Rr()*7; gv[i] = {p: [.5 + Math.cos(an)*.42, .5 + Math.sin(an)*.42]}; }
+    const draw = () => { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W);
+      g.fillStyle = "#77766f"; pts.forEach(p => { g.beginPath(); g.arc(p[0]*W, p[1]*W, W*.022, 0, 7); g.fill(); });
+      g.fillStyle = "#fff"; g.beginPath(); g.arc(gv[i].p[0]*W, gv[i].p[1]*W, W*.03, 0, 7); g.fill(); };
+    const mv = e => { const r = cv.getBoundingClientRect(); gv[i].p = [Math.max(.04, Math.min(.96, (e.clientX - r.left)/r.width)), Math.max(.04, Math.min(.96, (e.clientY - r.top)/r.height))]; draw(); };
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); mv(e); cv.onpointermove = mv; };
+    cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = null; };
+    draw();
+    $("#gnx").onclick = () => { const d = Math.hypot(gv[i].p[0] - .5, gv[i].p[1] - .5) / .17; ans[i] = crowdVal(d); i++; i < Q.length ? showQ() : showResult(); };
+  } else {
+    if (gv[i] == null) gv[i] = Math.round(30 + Math.random() * 240);
+    const rg = $("#grg"); rg.value = gv[i];
+    const draw = () => { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W); GFX[q.g](g, W, W, gv[i] / 100, seed); };
+    rg.oninput = () => { gv[i] = +rg.value; draw(); };
+    let sx = null, sv = 0;
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); sx = e.clientX; sv = gv[i]; };
+    cv.onpointermove = e => { if (sx == null) return; gv[i] = Math.max(0, Math.min(300, Math.round(sv + (e.clientX - sx) / W * 300))); rg.value = gv[i]; draw(); };
+    cv.onpointerup = cv.onpointercancel = () => { sx = null; };
+    draw();
+    $("#gnx").onclick = () => { ans[i] = gv[i] / 100; i++; i < Q.length ? showQ() : showResult(); };
+  }
+}
+
+function showQ(){
+  renderDots();
+  const q = Q[i];
+  if (q.g) return showG(q);
+  main.innerHTML = `
+    <div class="q fade">
+      <div class="es">${big(q.q)}</div>
+      ${L.sub ? `<div class="ru">${small(q.q)}</div>` : ""}
+      ${i === 0 ? `<div class="hint">${big(STR.hint)}${L.sub ? " · " + small(STR.hint) : ""}</div>` : ""}
+    </div>
+    <div class="tiles">
+      ${perm[i].map((v, slot) => `
+        <button class="tile ${COL[slot]}" data-v="${v}">
+          <span class="a">${big(q.o[v])}</span>${L.sub ? `<span class="b">${small(q.o[v])}</span>` : ""}
+        </button>`).join("")}
+    </div>`;
+  main.querySelectorAll(".tile").forEach(b => b.onclick = () => {
+    b.classList.add("picked");
+    main.querySelectorAll(".tile").forEach(x => x.disabled = true);
+    ans[i] = +b.dataset.v;
+    setTimeout(() => { i++; i < Q.length ? showQ() : showResult(); }, 160);
+  });
+}
+
+/* Posición del usuario por dimensión (media ponderada por 1/tau² si hay dos preguntas). */
+function dimPos(){
+  const num = Array(12).fill(0), den = Array(12).fill(0);
+  Q.forEach((q, n) => { const w = 1 / (q.tau * q.tau); num[q.d] += ans[n] * w; den[q.d] += w; });
+  return num.map((x, k) => x / den[k]);
+}
+
+function score(){
+  return T.map((t, idx) => {
+    let z2 = 0;
+    Q.forEach((q, n) => { const d = ans[n] - t.p[q.d]; z2 += d * d / (t.s[q.d] * t.s[q.d] + q.tau * q.tau); });
+    z2 /= Q.length;
+    return { idx, pct: Math.round(100 * Math.exp(-z2)) };
+  }).sort((a, b) => b.pct - a.pct);
+}
+
+/* Dónde coincides y dónde te separas de una tradición, en palabras. */
+function detail(idx, nDiff){
+  const t = T[idx], pos = dimPos();
+  const gaps = pos.map((a, k) => ({ k, a, pv: t.p[k], g: Math.abs(a - t.p[k]) }));
+  const diffs = gaps.filter(x => x.g >= 1).sort((x, y) => y.g - x.g).slice(0, nDiff);
+  const same = gaps.filter(x => x.g <= 0.5).sort((x, y) => x.g - y.g).slice(0, 2);
+  const both = f => `${f(big)}${L.sub ? `<span class="ln2">${f(small)}</span>` : ""}`;
+  const st = (k, v) => STANCE[k][Math.max(0, Math.min(3, Math.round(v)))];
+  const dLine = x => `<div class="ln">${both(g => `<b>${g(DIM[x.k])}</b> — ${g(STR.you)}: ${g(st(x.k, x.a))}; ${g(t.n)}: ${g(st(x.k, x.pv))}`)}</div>`;
+  const sLine = x => `<div class="ln ok">${both(g => `<b>${g(DIM[x.k])}</b> — ${g(st(x.k, x.a))}`)}</div>`;
+  let h = "";
+  if (diffs.length) h += `<h5>${both(g => g(STR.differ))}</h5>` + diffs.map(dLine).join("");
+  if (same.length) h += `<h5>${both(g => g(STR.agree))}</h5>` + same.map(sLine).join("");
+  return h;
+}
+
+function showResult(){
+  renderDots();
+  const S = score(), top = S[0], t = T[top.idx];
+  const close = S[1].pct >= top.pct - 4 ? T[S[1].idx] : null;
+  const rows = S.slice(1).map((s, n) => `
+    <div class="row ${n < 2 ? 't' + (n + 1) : ''}">
+      <div class="n"><span>${big(T[s.idx].n)}${L.sub ? `<small>${small(T[s.idx].n)}</small>` : ""}</span><em>${s.pct}%</em></div>
+      <div class="bar"><b data-w="${s.pct}"></b></div>
+      <div class="gap det">${detail(s.idx, 2)}</div>
+    </div>`).join("");
+  main.innerHTML = `
+    <div class="res fade">
+      <div class="kick">${big(STR.kick)}${L.sub ? " · " + small(STR.kick) : ""}</div>
+      <div class="big">${big(t.n)}</div>
+      ${L.sub ? `<div class="sub2">${small(t.n)}</div>` : ""}
+      <div class="pct">${top.pct} %</div>
+      ${close ? `<div class="tie">${big(STR.tie)}${big(close.n)}${L.sub ? " · " + small(close.n) : ""}</div>` : ""}
+      <div class="tag">${big(t.t)}</div>
+      ${L.sub ? `<div class="tagru">${small(t.t)}</div>` : ""}
+      <div class="gap">${detail(top.idx, 3)}</div>
+      <div class="list">${rows}</div>
+      <div class="tapnote">${big(STR.tap)}${L.sub ? `<br>${small(STR.tap)}` : ""}</div>
+      <div class="note">${big(STR.note)}${L.sub ? `<br>${small(STR.note)}` : ""}</div>
+    </div>
+    <button class="again" id="again">${big(STR.again)}${L.sub ? `<small>${small(STR.again)}</small>` : ""}</button>`;
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    main.querySelectorAll(".bar b").forEach(b => b.style.width = b.dataset.w + "%")));
+  main.querySelectorAll(".row").forEach(r => r.onclick = () => r.classList.toggle("open"));
+  $("#again").onclick = () => { reset(); showQ(); };
+}
+
+function rerender(){ !started ? showIntro() : i < Q.length ? showQ() : showResult(); }
+back.onclick = () => { if (i > 0) { i--; showQ(); } };
+reset(); renderLangUI(); showIntro();
+</script>
+</body>
+</html>
