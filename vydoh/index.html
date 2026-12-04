@@ -6,244 +6,330 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Выдох</title>
 <style>
-  :root{--bg:#0f0e0d;--fg:#efece6;--dim:#9a968e;--faint:#5f5c56;--cell:#181715;--line:#2a2825;--card:#151412;--warm:#e3c79a;--alert:#e59a7c}
+  :root{--bg:#0f0e0d;--fg:#efece6;--dim:#9a968e;--faint:#5f5c56;--cell:#181715;--line:#2a2825;--card:#151412;
+    --warm:#e3c79a;--ok:#8fb49a;--mid:#e3c79a;--hi:#e5845f}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
   button{font-family:inherit;color:inherit}
   #app{min-height:100dvh;display:flex;flex-direction:column;max-width:540px;margin:0 auto;
     padding:max(14px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
   .top{display:flex;align-items:center;gap:12px;height:32px;flex:none}
-  .back{background:none;border:0;color:var(--dim);font-size:24px;padding:0 6px;cursor:pointer;visibility:hidden;line-height:1}
-  .back.on{visibility:visible}
+  .back{background:none;border:0;color:var(--dim);font-size:26px;padding:0 6px;cursor:pointer;line-height:1}
   .bar{flex:1;height:3px;border-radius:2px;background:#262421;overflow:hidden}
-  .bar i{display:block;height:100%;width:0;background:var(--warm);transition:width .35s ease}
-  .n{flex:none;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
-
+  .bar i{display:block;height:100%;background:var(--warm);transition:width .35s ease}
   .screen{flex:1;display:flex;flex-direction:column;animation:f .25s ease}
+    .screen.still{animation:none}
   @keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
-  /* welcome */
   .hello{margin:auto 0;text-align:center;padding:20px 6px}
-  .orb{width:120px;height:120px;border-radius:50%;margin:0 auto 34px;
-    background:radial-gradient(circle at 50% 45%,#e9d2a8 0,#b98d55 45%,rgba(185,141,85,0) 72%);
-    animation:breath 10s ease-in-out infinite}
+  .orb{width:120px;height:120px;border-radius:50%;margin:0 auto 30px;
+    background:radial-gradient(circle at 50% 45%,#e9d2a8 0,#b98d55 45%,rgba(185,141,85,0) 72%);animation:breath 10s ease-in-out infinite}
   @keyframes breath{0%,100%{transform:scale(.72);opacity:.55}40%{transform:scale(1);opacity:1}}
   h1{font-size:44px;font-weight:600;letter-spacing:-.03em;margin:0}
-  .lead{font-size:19px;line-height:1.45;color:#d8d4cc;margin:16px auto 0;max-width:400px;text-wrap:balance}
-  .small{font-size:14.5px;line-height:1.45;color:var(--dim);margin:18px auto 0;max-width:380px;text-wrap:balance}
-  .go{display:block;width:100%;margin-top:34px;padding:20px;border-radius:18px;border:0;background:var(--fg);color:#121110;
+  .lead{font-size:20px;line-height:1.4;color:#d8d4cc;margin:14px auto 0;max-width:400px;text-wrap:balance}
+  .small{font-size:14px;line-height:1.45;color:var(--dim);margin:16px auto 0;max-width:380px;text-wrap:balance}
+  .go{display:block;width:100%;margin-top:30px;padding:20px;border-radius:18px;border:0;background:var(--fg);color:#121110;
     font-size:19px;font-weight:600;cursor:pointer}
   .go:active{transform:scale(.98)}
-  .ghost{display:block;width:100%;margin-top:10px;padding:16px;border-radius:18px;border:1px solid var(--line);background:none;
-    font-size:16px;color:var(--dim);cursor:pointer}
+  .ghost{display:block;width:100%;margin-top:10px;padding:16px;border-radius:18px;border:1px solid var(--line);background:none;font-size:16px;color:var(--dim);cursor:pointer}
 
-  /* question */
-  .q{margin-top:auto;padding:10px 4px 26px;text-align:center}
+  .q{padding:18px 4px 20px;text-align:center;margin-top:auto}
+  .screen.tall .q{margin-top:6px}
   .kick{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--warm);opacity:.85}
-  .pre{margin-top:12px;font-size:15px;color:var(--dim);line-height:1.4;text-wrap:balance}
-  .qt{margin-top:10px;font-size:clamp(23px,6.2vw,29px);line-height:1.28;font-weight:500;letter-spacing:-.012em;text-wrap:balance}
-  .opts{margin-bottom:auto;display:grid;gap:9px}
-  .opt{border:1px solid var(--line);border-radius:18px;background:var(--cell);padding:19px 18px;font-size:19px;font-weight:500;
-    cursor:pointer;text-align:center;transition:transform .1s,background .15s}
+  .pre{margin-top:10px;font-size:16px;color:var(--dim)}
+  .qt{margin-top:10px;font-size:clamp(23px,6.2vw,29px);line-height:1.26;font-weight:500;letter-spacing:-.012em;text-wrap:balance}
+  .hint{margin-top:10px;font-size:15px;line-height:1.4;color:var(--dim);text-wrap:balance}
+  .body{margin-bottom:auto}
+  .opts{display:grid;gap:9px}
+  .opt{border:1px solid var(--line);border-radius:18px;background:var(--cell);padding:18px 16px;font-size:19px;font-weight:500;
+    cursor:pointer;text-align:center;line-height:1.25;transition:transform .1s,background .15s}
+  .opt small{display:block;font-size:14px;font-weight:400;color:var(--dim);margin-top:3px}
   .opt:active{transform:scale(.98)}
-  .opt.on{background:var(--fg);color:#121110;border-color:var(--fg)}
-  .chk{display:flex;align-items:center;gap:14px;text-align:left;font-size:17px;padding:15px 16px}
-  .chk .box{flex:none;width:24px;height:24px;border-radius:7px;border:1.5px solid #4a4741;display:grid;place-items:center;font-size:15px}
+  .opt.on{background:var(--fg);color:#121110;border-color:var(--fg)} .opt.on small{color:#55514a}
+  .two{grid-template-columns:1fr 1fr}
+  .chk{display:flex;align-items:center;gap:14px;text-align:left;font-size:18px}
+  .chk .box{flex:none;width:26px;height:26px;border-radius:8px;border:1.5px solid #4a4741;display:grid;place-items:center;font-size:16px}
   .chk.on .box{border-color:#121110}
-  .next{margin-top:14px}
 
-  /* result */
-  .res{padding:18px 2px 10px}
+  .row5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .pic{border:1px solid var(--line);border-radius:16px;background:var(--cell);padding:8px 2px;cursor:pointer;display:grid;place-items:center}
+  .pic svg{width:100%;height:auto;max-width:72px}
+  .pic.on{border-color:var(--warm);background:#221f1a}
+  .ends{display:flex;justify-content:space-between;margin-top:10px;font-size:14px;color:var(--dim)}
+  .list{display:grid;gap:7px}
+  .list .pic{padding:8px} .list .pic svg{max-width:220px}
+
+  .thermo{display:flex;gap:16px;justify-content:center;align-items:stretch}
+  .tcol{display:flex;flex-direction:column-reverse;gap:4px;width:150px}
+  .tc{height:clamp(30px,4.6dvh,42px);border-radius:10px;border:0;cursor:pointer;font-size:16px;font-weight:600;color:#121110;opacity:.32;transition:opacity .15s,transform .15s}
+  .tc.on{opacity:1;transform:scale(1.06)}
+  .tc.fill{opacity:.8}
+  .tlab{display:flex;flex-direction:column;justify-content:space-between;font-size:14px;color:var(--dim);padding:6px 0}
+
+  .sl{background:var(--card);border:1px solid #201f1c;border-radius:18px;padding:18px;margin-bottom:10px}
+  .sl .val{font-size:34px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+  .sl .val small{font-size:16px;color:var(--dim);font-weight:400}
+  .sl .lbl{font-size:14px;color:var(--dim);text-align:center}
+  input[type=range]{width:100%;margin:16px 0 4px;height:36px;-webkit-appearance:none;appearance:none;background:none}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#2f2c28}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--warm);margin-top:-14px}
+  input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#2f2c28}
+  input[type=range]::-moz-range-thumb{width:34px;height:34px;border-radius:50%;background:var(--warm);border:0}
+
+  .bm{display:flex;justify-content:center}
+  .bm svg{height:min(46dvh,380px);width:auto}
+  .bm .r{fill:#24221f;stroke:#3a3732;stroke-width:1.5;cursor:pointer;transition:fill .15s}
+  .bm .r.on{fill:var(--hi);stroke:var(--hi)}
+  .chips{display:flex;justify-content:center;gap:8px;margin-top:12px}
+  .chip{border:1px solid var(--line);background:var(--cell);border-radius:999px;padding:10px 18px;font-size:16px;cursor:pointer}
+  .chip.on{background:var(--hi);border-color:var(--hi);color:#121110}
+
+  .board{position:relative;width:100%;aspect-ratio:1/1;max-width:50dvh;margin:0 auto;border-radius:22px;background:#171614;border:1px solid var(--line);touch-action:none;overflow:hidden}
+  .disk{position:absolute;border-radius:50%;display:grid;place-items:center;text-align:center;font-weight:600;transform:translate(-50%,-50%)}
+  .me{width:34%;height:34%;background:#e9cf8f;color:#121110;font-size:18px;left:76%;top:76%}
+  .st{width:24%;height:24%;background:var(--hi);color:#121110;font-size:12.5px;line-height:1.1;cursor:grab;box-shadow:0 6px 18px rgba(0,0,0,.4);left:16%;top:16%;touch-action:none}
+
+  .res{padding:14px 2px 10px}
   .rk{text-align:center;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
-  .state{text-align:center;font-size:clamp(34px,9.5vw,44px);font-weight:600;letter-spacing:-.025em;line-height:1.08;margin-top:12px;text-wrap:balance}
-  .gauge{display:flex;gap:5px;margin:20px auto 0;max-width:300px}
-  .gauge i{flex:1;height:6px;border-radius:3px;background:#262421}
-  .gauge i.on{background:var(--warm)} .gauge i.on.hot{background:var(--alert)}
-  .gl{display:flex;justify-content:space-between;max-width:300px;margin:7px auto 0;font-size:11.5px;color:var(--faint)}
-  .desc{text-align:center;font-size:17px;line-height:1.5;color:#d8d4cc;margin-top:20px;text-wrap:balance}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:26px}
-  .tile{background:var(--card);border:1px solid #201f1c;border-radius:16px;padding:14px 14px 13px}
-  .tile .l{font-size:12.5px;color:var(--dim)}
-  .tile .v{font-size:22px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
-  .tile .v small{font-size:13px;color:var(--faint);font-weight:400}
-  .tile .w{font-size:13px;margin-top:2px;color:#cbc7bf}
-  .mini{height:4px;border-radius:2px;background:#262421;margin-top:9px;overflow:hidden}
-  .mini b{display:block;height:100%;background:var(--warm)}
+  .big{text-align:center;font-size:clamp(30px,8.5vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.1;margin-top:10px;text-wrap:balance}
+  .legend{display:flex;justify-content:center;gap:16px;margin-top:14px;font-size:13px;color:var(--dim)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .rows{margin-top:20px;display:grid;gap:7px}
+  .rw{background:var(--card);border:1px solid #201f1c;border-radius:16px;overflow:hidden}
+  .rh{display:flex;align-items:center;gap:14px;padding:15px 16px;cursor:pointer;width:100%;background:none;border:0;text-align:left}
+  .dot{flex:none;width:14px;height:14px;border-radius:50%}
+  .rn{flex:1;font-size:18px;font-weight:500}
+  .rv{font-size:15px;color:var(--dim);text-align:right}
+  .rd{display:none;padding:0 16px 16px 44px;font-size:15.5px;line-height:1.5;color:#d0ccc4}
+  .rw.open .rd{display:block}
+  .rd .m{display:block;margin-top:8px;font-size:12.5px;color:var(--faint)}
   .sec{margin-top:30px}
   .sec h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);font-weight:500;margin:0 0 12px;text-align:center}
-  .card{background:var(--card);border:1px solid #201f1c;border-radius:18px;padding:17px 17px 16px;margin-bottom:9px;
-    font-size:16px;line-height:1.5;color:#d6d2ca;text-wrap:pretty}
+  .card{background:var(--card);border:1px solid #201f1c;border-radius:18px;padding:16px 17px;margin-bottom:8px;font-size:16px;line-height:1.5;color:#d6d2ca}
   .card b{color:var(--fg);font-weight:600}
-  .card .who{font-size:19px;font-weight:600;color:var(--fg);margin-bottom:6px}
-  .card.alert{border-color:#4a2f25;background:#1c1512}
-  .card.alert .who{color:var(--alert)}
-  .card ul{margin:8px 0 0;padding-left:20px} .card li{margin:3px 0}
-  .tag{display:inline-block;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--warm);margin-bottom:6px}
-  .breathe{text-align:center;padding:22px 16px}
+  .who{font-size:19px;font-weight:600;color:var(--fg);margin-bottom:4px}
+  .card.alert{border-color:#4a2f25;background:#1c1512} .card.alert .who{color:var(--hi)}
+  .tag{display:block;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--warm);margin-bottom:6px}
+  .breathe{text-align:center;padding:20px 16px}
   .ring{width:150px;height:150px;margin:6px auto 12px;border-radius:50%;display:grid;place-items:center;position:relative}
   .ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#e9d2a8 0,#b98d55 50%,rgba(185,141,85,0) 72%);
     transform:scale(var(--s,.55));opacity:var(--o,.6);transition:transform var(--t,1s) ease-in-out,opacity var(--t,1s) ease-in-out}
   .ring span{position:relative;font-size:17px;font-weight:600;color:#121110}
-  .foot{font-size:13px;line-height:1.5;color:var(--faint);text-align:center;margin:30px 6px 6px;text-wrap:balance}
+  .foot{font-size:12.5px;line-height:1.5;color:var(--faint);text-align:center;margin:28px 6px 6px;text-wrap:balance}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
-const FREQ=['Никогда','Иногда','Часто','Почти всегда'];
-const WEEKS=['Ни разу','Несколько дней','Больше половины дней','Почти каждый день'];
-const RES=['Почти никогда','Иногда','Часто','Почти всегда'];
+const WEEKS=[[0,'Ни разу'],[1,'Несколько дней'],[2,'Больше половины дней'],[3,'Почти каждый день']];
+const YN=[[1,'Да'],[0,'Нет']], YNU=[[1,'Да'],[0,'Нет'],[0,'Не знаю']];
 
-// group: body, sleep, gad (GAD-7), phq (PHQ-2), meta, res; flags = checklist
-const Q=[
- {g:'body',k:'Тело',t:'Ноги, плечи или челюсть напряжены, даже когда сидишь или лежишь',o:FREQ},
- {g:'body',k:'Тело',t:'Трудно расслабиться, даже когда есть время отдохнуть',o:FREQ},
- {g:'body',k:'Тело',t:'Сердце колотится или дыхание короткое, хотя ничего не происходит',o:FREQ},
- {g:'body',k:'Тело',t:'Вздрагиваешь от резких звуков, всё время будто начеку',o:FREQ},
- {g:'body',k:'Тело',t:'Отдыхаешь, а сил не прибавляется',o:FREQ},
- {g:'sleep',k:'Сон',t:'Долго не можешь заснуть — голова продолжает работать',o:FREQ},
- {g:'sleep',k:'Сон',t:'Просыпаешься ночью или под утро и уже не засыпаешь',o:FREQ},
- {g:'sleep',k:'Сон',t:'Утром встаёшь не отдохнувшим',o:FREQ},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'ты нервничал, тревожился, был на взводе',o:WEEKS},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'не получалось остановить или унять беспокойство',o:WEEKS},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'слишком сильно переживал о самых разных вещах',o:WEEKS},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'было трудно расслабиться',o:WEEKS},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'был так неспокоен, что трудно усидеть на месте',o:WEEKS},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'легко раздражался или злился',o:WEEKS},
- {g:'gad',k:'Последние две недели',p:'Как часто за две недели…',t:'было чувство, что может случиться что-то ужасное',o:WEEKS},
- {g:'phq',k:'Последние две недели',p:'Как часто за две недели…',t:'ничто особенно не радовало и не было интереса к делам',o:WEEKS},
- {g:'phq',k:'Последние две недели',p:'Как часто за две недели…',t:'было тоскливо, подавленно, казалось, что ничего не изменится',o:WEEKS},
- {g:'meta',k:'Мысли о мыслях',t:'Переживаешь, что от нервов испортишь себе здоровье',o:FREQ},
- {g:'meta',k:'Мысли о мыслях',t:'Злишься на себя за то, что не можешь успокоиться',o:FREQ},
- {g:'meta',k:'Мысли о мыслях',t:'Кажется: стоит расслабиться — и что-нибудь упустишь или случится плохое',o:FREQ},
- {g:'res',k:'Опора',t:'Бывают минуты, когда ничего не нужно делать и можно просто быть',o:RES},
- {g:'res',k:'Опора',t:'Можешь заметить напряжение в теле и не воевать с ним',o:RES},
- {g:'res',k:'Опора',t:'Замечаешь, что тревожная мысль — это мысль, а не обязательно правда',o:RES},
- {g:'res',k:'Опора',t:'Есть человек, с которым можно поговорить по душам',o:RES},
- {g:'flags',k:'Здоровье',t:'Отметь, что из этого бывает',multi:true,o:[
-   ['chest','Боль, давление или жжение в груди'],
-   ['breath','Одышка при обычной нагрузке'],
-   ['rls','Вечером или ночью ногам неспокойно — хочется ими двигать'],
-   ['legs','Судороги, онемение или боль в ногах'],
-   ['edema','Отёки ног'],
-   ['bp','Повышенное давление'],
-   ['weight','Худею без видимой причины'],
-   ['alco','Расслабляюсь в основном алкоголем'],
-   ['none','Ничего из этого']]}
+/* pictures */
+function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*t))}
+function rgb(c){return `rgb(${c.join(',')})`}
+function shape(n){ // arousal: round → spiky
+  const N=18,amp=n*5.5,pts=[];
+  for(let k=0;k<N*2;k++){const a=k*Math.PI/N,r=(k%2?27+amp:27-amp*.45);pts.push((40+r*Math.cos(a)).toFixed(1)+','+(40+r*Math.sin(a)).toFixed(1))}
+  return `<svg viewBox="0 0 80 80"><polygon points="${pts.join(' ')}" fill="${rgb(mix([126,150,160],[229,112,79],n/4))}" stroke-linejoin="round"/></svg>`;
+}
+function face(n){ // valence: sad → glad
+  const d=(n-2)*7;
+  return `<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" fill="${rgb(mix([126,140,160],[227,199,154],n/4))}"/><circle cx="29" cy="33" r="3.6" fill="#121110"/><circle cx="51" cy="33" r="3.6" fill="#121110"/>
+  <path d="M25 ${52-d/2} Q40 ${52+d} 55 ${52-d/2}" stroke="#121110" stroke-width="3.6" fill="none" stroke-linecap="round"/></svg>`;
+}
+function ios(n){ // Inclusion of Other in Self, 1 apart .. 7 almost one
+  const d=[70,54,42,31,21,12,5][n-1],r=25,a=110-d/2,b=110+d/2;
+  return `<svg viewBox="0 0 220 60"><circle cx="${a}" cy="30" r="${r}" fill="rgba(233,207,143,.12)" stroke="#e9cf8f" stroke-width="3"/>
+   <circle cx="${b}" cy="30" r="${r}" fill="rgba(159,183,201,.12)" stroke="#9fb7c9" stroke-width="3"/></svg>`;
+}
+
+/* screens */
+const S=[
+ {id:'sex',k:'О тебе',t:'Ты',o:[[1,'Мужчина'],[0,'Женщина']],two:1},
+ {id:'age',k:'О тебе',t:'Возраст',o:[[30,'До 40'],[45,'40–49'],[55,'50–59'],[65,'60–69'],[75,'70 и больше']]},
+ {id:'hw',type:'hw',k:'О тебе',t:'Рост и вес'},
+ {id:'dt',type:'thermo',k:'Напряжение',t:'Сколько напряжения было за эту неделю?',h:'Нажми на уровень'},
+ {id:'sa',type:'pics',k:'Сейчас',t:'Какой ты сейчас внутри?',pic:shape,n:5,ends:['спокойный','взвинченный']},
+ {id:'sv',type:'pics',k:'Сейчас',t:'Какое настроение?',pic:face,n:5,ends:['плохое','хорошее']},
+ {id:'body',type:'body',k:'Тело',t:'Где сейчас зажато?',h:'Нажми на места. Если нигде — дальше'},
+ {id:'prism',type:'prism',k:'Жизнь',t:'Поле — твоя жизнь, жёлтый круг — ты',h:'Передвинь «напряжение» туда, где оно сейчас'},
+ {id:'g1',k:'Последние две недели',p:'Как часто беспокоило:',t:'Нервы, тревога, ощущение «на взводе»',o:WEEKS},
+ {id:'g2',k:'Последние две недели',p:'Как часто беспокоило:',t:'Не получается остановить беспокойство',o:WEEKS},
+ {id:'p1',k:'Последние две недели',p:'Как часто беспокоило:',t:'Ничего не радует, нет интереса к делам',o:WEEKS},
+ {id:'p2',k:'Последние две недели',p:'Как часто беспокоило:',t:'Тоска, подавленность, безнадёжность',o:WEEKS},
+ {id:'s_s',k:'Сон',t:'Громко храпишь?',h:'Так, что слышно через дверь или жалуются близкие',o:YNU},
+ {id:'s_t',k:'Сон',t:'Днём часто тянет в сон или нет сил?',o:YN},
+ {id:'s_o',k:'Сон',t:'Замечали, что во сне у тебя останавливается дыхание?',o:YNU},
+ {id:'s_p',k:'Сон',t:'Есть повышенное давление?',h:'Или лечишься от него',o:YNU},
+ {id:'s_n',k:'Сон',t:'Обхват шеи больше 40 см?',h:'Воротник рубашки 41 и больше',o:YNU},
+ {id:'mmrc',k:'Дыхание',t:'Когда появляется одышка?',o:[[0,'Только при тяжёлой нагрузке'],[1,'Когда спешу или иду в горку'],[2,'Хожу медленнее ровесников, останавливаюсь отдышаться'],[3,'Останавливаюсь через 100 метров или пару минут ходьбы'],[4,'Задыхаюсь, даже когда одеваюсь']]},
+ {id:'smk',k:'Курение',t:'Куришь?',o:[[2,'Да'],[1,'Бросил'],[0,'Нет']]},
+ {id:'cpd',if:a=>a.smk===2,k:'Курение',t:'Сколько сигарет в день?',o:[[0,'До 10','полпачки'],[1,'11–20','пачка'],[2,'21–30','полторы пачки'],[3,'Больше 30','больше полутора пачек']]},
+ {id:'ttf',if:a=>a.smk===2,k:'Курение',t:'Первая сигарета после пробуждения — через…',o:[[3,'Первые 5 минут'],[2,'6–30 минут'],[1,'31–60 минут'],[0,'Больше часа']]},
+ {id:'a1',k:'Алкоголь',t:'Как часто пьёшь?',o:[[0,'Никогда'],[1,'Раз в месяц или реже'],[2,'2–4 раза в месяц'],[3,'2–3 раза в неделю'],[4,'4 раза в неделю и чаще']]},
+ {id:'a2',if:a=>a.a1>0,k:'Алкоголь',t:'Сколько порций обычно за раз?',h:'1 порция = рюмка водки 30 мл = бокал вина = банка пива 0,33. Бутылка водки 0,5 — около 16 порций',o:[[0,'1–2'],[1,'3–4'],[2,'5–6'],[3,'7–9'],[4,'10 и больше']],two:1},
+ {id:'a3',if:a=>a.a1>0,k:'Алкоголь',t:'Как часто бывает 6 порций и больше за раз?',h:'6 порций ≈ 200 мл водки',o:[[0,'Никогда'],[1,'Реже раза в месяц'],[2,'Раз в месяц'],[3,'Раз в неделю'],[4,'Каждый день или почти']]},
+ {id:'n1',k:'Новости',t:'Сколько времени в день на новости?',h:'Телевизор, телефон, радио — всё вместе',o:[[0,'Почти не смотрю'],[1,'До получаса'],[2,'Полчаса — час'],[3,'1–3 часа'],[4,'Больше 3 часов']]},
+ {id:'n2',if:a=>a.n1>0,k:'Новости',t:'После новостей обычно…',o:[[0,'Спокойнее'],[1,'Так же'],[2,'Тревожнее или злее']]},
+ {id:'ios',type:'pics',list:1,k:'Близкие',t:'Жёлтый круг — ты, голубой — близкие люди',h:'Какая картинка про тебя?',pic:ios,n:7,base:1},
+ {id:'sym',type:'multi',k:'Здоровье',t:'Отметь, если бывает',o:[['chest','Боль или давление в груди'],['edema','Отёки ног'],['rls','Вечером ногам неспокойно, хочется двигать'],['cramp','Судороги или онемение в ногах'],['none','Ничего из этого']]}
 ];
 
-let A=new Array(Q.length).fill(null), i=-1;
+let A={},pos=-1;
+try{A=JSON.parse(localStorage.getItem('vydoh2')||'{}')||{}}catch(e){A={}}
+const save=()=>{try{localStorage.setItem('vydoh2',JSON.stringify(A))}catch(e){}};
 const app=document.getElementById('app');
-try{const s=JSON.parse(localStorage.getItem('vydoh')||'null');if(s&&s.A&&s.A.length===Q.length){A=s.A}}catch(e){}
-const save=()=>{try{localStorage.setItem('vydoh',JSON.stringify({A}))}catch(e){}};
+const vis=()=>S.filter(s=>!s.if||s.if(A));
 
-function topbar(){return `<div class="top"><button class="back ${i>=0?'on':''}" onclick="back()">‹</button>
-  <div class="bar"><i style="width:${Math.max(0,i)/Q.length*100}%"></i></div><div class="n">${i>=0&&i<Q.length?(i+1)+'/'+Q.length:''}</div></div>`}
-
-function hello(){
-  const done=A.every(a=>a!==null);
+function topbar(){return `<div class="top"><button class="back" onclick="back()">‹</button><div class="bar"><i style="width:${Math.min(1,pos/vis().length)*100}%"></i></div></div>`}
+function hello(){pos=-1;
   app.innerHTML=`<div class="screen"><div class="hello"><div class="orb"></div><h1>Выдох</h1>
-   <p class="lead">Как сейчас твоей нервной системе? 25 простых вопросов о теле, сне и мыслях.</p>
-   <p class="small">Займёт 4 минуты. Отвечай как есть, а не как надо — это только для тебя. Это не диагноз, а повод заметить себя и, если нужно, понять, к какому врачу пойти.</p>
+   <p class="lead">Проверка нервной системы и тела</p>
+   <p class="small">5 минут, в основном картинки и касания. Внутри — короткие методики, которыми пользуются врачи и исследователи. Это не диагноз, а понятная карта: что в порядке, а что стоит показать врачу.</p>
    <button class="go" onclick="start()">Начать</button>
-   ${done?'<button class="ghost" onclick="result()">Мой прошлый результат</button>':''}</div></div>`;
-}
-function start(){A=new Array(Q.length).fill(null);i=0;ask()}
-function back(){if(i<=0||i>=Q.length){i=-1;hello();return}i--;ask()}
+   ${A.done?'<button class="ghost" onclick="result()">Прошлый результат</button>':''}</div></div>`}
+function start(){A={};pos=0;show()}
+function back(){if(pos<=0){hello();return}pos=Math.min(pos,vis().length)-1;show()}
+function next(){pos++;if(pos>=vis().length){A.done=1;save();result()}else show()}
+function head(s){return `<div class="q"><div class="kick">${s.k}</div>${s.p?`<div class="pre">${s.p}</div>`:''}<div class="qt">${s.t}</div>${s.h?`<div class="hint">${s.h}</div>`:''}</div>`}
 
-function ask(){
-  const q=Q[i];
-  let opts;
-  if(q.multi){
-    const sel=A[i]||[];
-    opts=q.o.map(([id,txt])=>`<button class="opt chk ${sel.includes(id)?'on':''}" onclick="tog('${id}')"><span class="box">${sel.includes(id)?'✓':''}</span>${txt}</button>`).join('')
-      +`<button class="go next" onclick="fin()">Готово</button>`;
-  }else{
-    opts=q.o.map((t,j)=>`<button class="opt ${A[i]===j?'on':''}" onclick="pick(${j},this)">${t}</button>`).join('');
+function show(still){
+  const s=vis()[pos];let b='',tall='';
+  if(!s.type){
+    b=`<div class="opts ${s.two?'two':''}">`+s.o.map(([v,l,sub],j)=>`<button class="opt ${A[s.id+'_j']===j?'on':''}" onclick="pick('${s.id}',${v},${j},this)">${l}${sub?`<small>${sub}</small>`:''}</button>`).join('')+'</div>';
+  }else if(s.type==='pics'){
+    const base=s.base||0;
+    b=`<div class="${s.list?'list':'row5'}">`+Array.from({length:s.n},(_,k)=>`<button class="pic ${A[s.id]===k+base?'on':''}" onclick="pick('${s.id}',${k+base},0,this)">${s.pic(k+base)}</button>`).join('')+'</div>'
+      +(s.ends?`<div class="ends"><span>${s.ends[0]}</span><span>${s.ends[1]}</span></div>`:'');
+    if(s.list)tall='tall';
+  }else if(s.type==='thermo'){
+    const v=A.dt;
+    b=`<div class="thermo"><div class="tcol">`+Array.from({length:11},(_,k)=>{const c=rgb(k<5?mix([143,180,154],[227,199,154],k/5):mix([227,199,154],[229,112,79],(k-5)/5));
+      return `<button class="tc ${v===k?'on':v!=null&&k<v?'fill':''}" style="background:${c}" onclick="A.dt=${k};save();show(1);setTimeout(next,260)">${k}</button>`}).join('')
+      +`</div><div class="tlab"><span>предельное</span><span>нет совсем</span></div></div>`;tall='tall';
+  }else if(s.type==='hw'){
+    A.h=A.h||175;A.w=A.w||85;
+    b=`<div class="sl"><div class="lbl">Рост</div><div class="val"><span id="hv">${A.h}</span> <small>см</small></div><input type="range" min="140" max="210" value="${A.h}" oninput="A.h=+this.value;hv.textContent=this.value"></div>
+       <div class="sl"><div class="lbl">Вес</div><div class="val"><span id="wv">${A.w}</span> <small>кг</small></div><input type="range" min="40" max="180" value="${A.w}" oninput="A.w=+this.value;wv.textContent=this.value"></div>
+       <button class="go" style="margin-top:8px" onclick="save();next()">Дальше</button>`;
+  }else if(s.type==='body'){
+    A.body=A.body||[];const on=r=>A.body.includes(r)?'on':'';
+    b=`<div class="bm"><svg viewBox="0 0 200 400">
+      <ellipse class="r ${on('head')}" data-r="head" cx="100" cy="38" rx="25" ry="30"/>
+      <rect class="r ${on('neck')}" data-r="neck" x="56" y="72" width="88" height="26" rx="13"/>
+      <rect class="r ${on('chest')}" data-r="chest" x="64" y="101" width="72" height="54" rx="12"/>
+      <rect class="r ${on('belly')}" data-r="belly" x="67" y="158" width="66" height="52" rx="12"/>
+      <rect class="r ${on('arms')}" data-r="arms" x="32" y="80" width="22" height="140" rx="11"/>
+      <rect class="r ${on('arms')}" data-r="arms" x="146" y="80" width="22" height="140" rx="11"/>
+      <rect class="r ${on('legs')}" data-r="legs" x="68" y="214" width="29" height="176" rx="14"/>
+      <rect class="r ${on('legs')}" data-r="legs" x="103" y="214" width="29" height="176" rx="14"/>
+    </svg></div><div class="chips"><button class="chip ${on('back')}" data-r="back">Спина</button><button class="chip ${on('jaw')}" data-r="jaw">Челюсть</button></div>
+    <button class="go" style="margin-top:16px" onclick="save();next()">Дальше</button>`;tall='tall';
+  }else if(s.type==='prism'){
+    const p=A.prism||{x:16,y:16};
+    b=`<div class="board" id="bd"><div class="disk me">я</div><div class="disk st" id="st" style="left:${p.x}%;top:${p.y}%">напря&shy;жение</div></div>
+     <button class="go" style="margin-top:16px" onclick="A.prism=A.prism||{x:16,y:16};save();next()">Дальше</button>`;tall='tall';
+  }else if(s.type==='multi'){
+    const sel=A.sym||[];
+    b=`<div class="opts">`+s.o.map(([id,l])=>`<button class="opt chk ${sel.includes(id)?'on':''}" onclick="tog('${id}')"><span class="box">${sel.includes(id)?'✓':''}</span>${l}</button>`).join('')+'</div>'
+      +`<button class="go" style="margin-top:14px" onclick="A.sym=A.sym||[];next()">Готово</button>`;
   }
-  app.innerHTML=topbar()+`<div class="screen"><div class="q"><div class="kick">${q.k}</div>${q.p?`<div class="pre">${q.p}</div>`:''}
-    <div class="qt">${q.t}</div></div><div class="opts">${opts}</div></div>`;
+  app.innerHTML=topbar()+`<div class="screen ${tall} ${still?'still':''}">${head(s)}<div class="body">${b}</div></div>`;
+  if(s.type==='body')app.querySelectorAll('[data-r]').forEach(el=>el.onclick=()=>{const r=el.dataset.r;A.body=A.body.includes(r)?A.body.filter(x=>x!==r):[...A.body,r];show(1)});
+  if(s.type==='prism')drag();
+  if(!still)window.scrollTo(0,0);
 }
-function pick(j,el){A[i]=j;el.classList.add('on');setTimeout(()=>{i++;ask()},220)}
-function tog(id){let s=A[i]||[];
-  if(id==='none')s=s.includes('none')?[]:['none'];
-  else{s=s.filter(x=>x!=='none');s=s.includes(id)?s.filter(x=>x!==id):[...s,id]}
-  A[i]=s;ask()}
-function fin(){if(!A[i])A[i]=[];save();i=Q.length;result()}
+function pick(id,v,j,el){A[id]=v;A[id+'_j']=j;el.classList.add('on');save();setTimeout(next,220)}
+function tog(id){let s=A.sym||[];if(id==='none')s=s.includes('none')?[]:['none'];else{s=s.filter(x=>x!=='none');s=s.includes(id)?s.filter(x=>x!==id):[...s,id]}A.sym=s;show(1)}
+function drag(){
+  const bd=document.getElementById('bd'),st=document.getElementById('st');let on=false;
+  const mv=e=>{const r=bd.getBoundingClientRect();
+    const x=Math.max(12,Math.min(88,(e.clientX-r.left)/r.width*100)),y=Math.max(12,Math.min(88,(e.clientY-r.top)/r.height*100));
+    st.style.left=x+'%';st.style.top=y+'%';A.prism={x,y}};
+  bd.addEventListener('pointerdown',e=>{on=true;bd.setPointerCapture(e.pointerId);mv(e)});
+  bd.addEventListener('pointermove',e=>{if(on)mv(e)});
+  bd.addEventListener('pointerup',()=>{on=false;save()});
+}
 
-function sum(g){return Q.reduce((s,q,k)=>q.g===g?s+(A[k]||0):s,0)}
-function max(g){return Q.filter(q=>q.g===g).length*3}
-
+/* scoring */
 function calc(){
-  const r={body:sum('body'),sleep:sum('sleep'),gad:sum('gad'),phq:sum('phq'),meta:sum('meta'),res:sum('res')};
-  r.flags=A[Q.length-1]||[];
-  r.arousal=((r.body+r.sleep)/(max('body')+max('sleep')))*.5+(r.gad/21)*.5;
-  r.level=r.arousal<.22?0:r.arousal<.42?1:r.arousal<.62?2:3;
-  r.gadBand=r.gad<5?'почти нет':r.gad<10?'лёгкая':r.gad<15?'заметная':'сильная';
+  const r={},v=k=>A[k]||0;
+  r.bmi=A.w/((A.h/100)**2);
+  r.gad2=v('g1')+v('g2');r.phq2=v('p1')+v('p2');r.phq4=r.gad2+r.phq2;r.dt=v('dt');
+  r.stop=v('s_s')+v('s_t')+v('s_o')+v('s_p')+v('s_n')+(r.bmi>35?1:0)+(A.age>50?1:0)+(A.sex===1?1:0);
+  r.mmrc=v('mmrc');
+  r.smoker=A.smk===2;r.hsi=r.smoker?v('cpd')+v('ttf'):0;
+  r.audit=v('a1')+(A.a1>0?v('a2')+v('a3'):0);r.binge=A.a1>0?v('a3'):0;
+  r.news=v('n1');r.newsBad=A.n2===2;
+  r.ios=A.ios||1;r.body=(A.body||[]).length;r.sym=A.sym||[];
+  const p=A.prism||{x:16,y:16};r.sis=Math.hypot(p.x-76,p.y-76);
   return r;
 }
-
-const STATES=[
- ['в покое','Тело и голова в основном умеют выключаться. Напряжение приходит и уходит — так и должно быть.'],
- ['настороже','Система чаще включена, чем нужно, но ещё успевает отдыхать. Самое время немного о себе позаботиться.'],
- ['на взводе','Режим «бей или беги» включён большую часть времени. Телу некогда восстановиться — отсюда напряжение, сон, усталость.'],
- ['сирена не выключается','Тревога работает почти без перерыва. Это не слабость и не характер — это перегруженная система, и с ней умеют помогать.']
-];
+const C=['var(--ok)','var(--mid)','var(--hi)'];
 
 function result(){
-  i=Q.length;const r=calc();const F=f=>r.flags.includes(f);
-  const tile=(l,v,m,w)=>`<div class="tile"><div class="l">${l}</div><div class="v">${v}<small> / ${m}</small></div>${w?`<div class="w">${w}</div>`:''}<div class="mini"><b style="width:${v/m*100}%"></b></div></div>`;
+  pos=vis().length;const r=calc(),F=x=>r.sym.includes(x),audLim=A.sex===1?4:3;
+  const rows=[
+    {n:'Нервы',l:(r.phq4>=6||r.dt>=7)?2:(r.phq4>=3||r.dt>=4)?1:0,v:['спокойно','напряжены','перегружены'],
+     d:`Напряжение за неделю — ${r.dt} из 10${r.dt>=4?' (от 4 и выше его считают заметным)':''}. Тревога — ${r.gad2} из 6, настроение — ${r.phq2} из 6${r.gad2>=3||r.phq2>=3?'; 3 и больше — повод поговорить со специалистом':''}. ${r.sis<30?'Напряжение стоит вплотную к тебе — сейчас оно занимает много места в жизни.':r.sis<55?'Напряжение недалеко от тебя.':'Напряжение отодвинуто далеко — хороший знак.'}`,
+     m:'Термометр дистресса (NCCN) · PHQ-4 (Kroenke, 2009) · PRISM (Büchi)'},
+    {n:'Тело',l:r.body>=4?2:r.body>=2?1:0,v:['свободно',`зажатых мест: ${r.body}`,`зажатых мест: ${r.body}`],
+     d:'Когда мозг долго видит угрозу, он держит включённым режим «бей или беги»: мышцы готовы бежать или драться, и отпустить их трудно, даже лёжа. Это не характер, а состояние, и оно снижается.',
+     m:'Карта тела (по Nummenmaa, 2014)'},
+    {n:'Сон',l:r.stop>=5?2:r.stop>=3?1:0,v:['риск низкий','риск апноэ средний','риск апноэ высокий'],
+     d:`${r.stop} из 8. Апноэ — остановки дыхания во сне: мозг просыпается много раз за ночь, и человек не высыпается, сколько бы ни спал. Это нагружает сердце и поднимает давление. Апноэ лечится, и дневная усталость часто уходит.`,
+     m:'STOP-Bang (Chung, 2008)'},
+    {n:'Дыхание',l:r.mmrc>=2?2:r.mmrc===1?1:0,v:['в порядке','одышка при нагрузке','одышка в обычной жизни'],
+     d:`${r.mmrc} из 4. ${r.mmrc>=2?'Одышка при обычной ходьбе — повод проверить лёгкие и сердце'+(r.smoker?', а курящему — сделать спирометрию, простой тест с выдохом в трубку.':'.'):'Сильной одышки нет.'}`,
+     m:'Шкала одышки mMRC'},
+    {n:'Курение',l:!r.smoker?0:r.hsi>=2?2:1,v:[A.smk===1?'бросил':'не куришь','зависимость слабая',r.hsi>=5?'зависимость сильная':'зависимость средняя'],
+     d:r.smoker?`${r.hsi} из 6. Сигарета снимает напряжение, которое сама и создаёт: когда никотин в крови падает, приходит беспокойство, и следующая сигарета его убирает. По исследованиям, через несколько недель после отказа тревога и подавленность в среднем снижаются, а не растут.`:'Хорошо для сосудов, лёгких и нервов.',
+     m:'Индекс тяжести курения HSI (Heatherton) · Taylor et al., BMJ 2014'},
+    {n:'Алкоголь',l:(r.audit>=8||r.binge>=3)?2:r.audit>=audLim?1:0,v:['в норме','больше нормы','много'],
+     d:`${r.audit} из 12${r.audit>=audLim?` (от ${audLim} — уже повод задуматься)`:''}. Алкоголь вечером расслабляет, но когда выводится, нервная система «отскакивает»: сон поверхностный, утром тревожнее. ${r.binge>=3?'Много за раз каждую неделю — сильная нагрузка на сердце, печень и давление.':''}`,
+     m:'AUDIT-C (ВОЗ, Bush 1998)'},
+    {n:'Вес',l:r.bmi>=30?2:r.bmi>=25?1:0,v:['в норме','выше нормы','ожирение'],
+     d:`Индекс массы тела ${r.bmi.toFixed(1).replace('.',',')} (норма 18,5–25). Лишний вес усиливает одышку, храп и апноэ, нагружает сердце и суставы.`,m:'ИМТ (ВОЗ)'},
+    {n:'Новости',l:(r.news>=4||(r.news>=3&&r.newsBad))?2:(r.news>=3||r.newsBad)?1:0,v:['в меру','многовато','много'],
+     d:`${['почти не смотришь','до получаса','полчаса–час','1–3 часа','больше 3 часов'][r.news]} в день${r.newsBad?', после них тревожнее или злее':''}. После терактов в Бостоне 2013 года у тех, кто смотрел новости о них 6 и больше часов в день, острый стресс оказался выше, чем у части очевидцев. Тревожные новости держат тело в режиме угрозы, хотя сделать с ними ничего нельзя.`,
+     m:'Holman, Garfin, Silver · PNAS 2014'},
+    {n:'Близкие',l:r.ios>=5?0:r.ios>=3?1:2,v:['опора есть','опора средняя','опоры мало'],
+     d:'Близость с людьми — одна из самых надёжных защит от стресса. Даже короткий разговор по душам снижает напряжение.',
+     m:'Шкала IOS (Aron, 1992)'}
+  ];
+  const red=rows.filter(x=>x.l===2).length,yel=rows.filter(x=>x.l===1).length;
+  const title=red>=3?'Пора к врачу':red>=1?'Есть что проверить':yel>=3?'Стоит позаботиться':'В целом спокойно';
 
-  // what is happening
-  const why=[];
-  why.push(`<div class="card">Когда мозг видит угрозу, он включает древний режим «бей или беги»: мышцы готовятся бежать, сердце ускоряется, сон становится чутким. Это нормальная реакция — но рассчитана она на минуты, а не на месяцы.${r.body>=6?' <b>Напряжённые ноги — это буквально тело, готовое бежать.</b> Оно не ошибается, просто ему никто не сказал, что можно перестать.':''}</div>`);
-  if(r.meta>=4)why.push(`<div class="card"><span class="tag">Замкнутый круг</span><br>Похоже, к самой тревоге добавляется тревога <b>о</b> тревоге: «я нервничаю → это вредно → я нервничаю ещё сильнее». Этот второй слой часто тяжелее первого. Хорошая новость: именно он лучше всего поддаётся работе — с ним прицельно работают когнитивно-поведенческая и метакогнитивная терапия.</div>`);
-  if(r.res<=5)why.push(`<div class="card"><span class="tag">Опора</span><br>Сейчас мало моментов, где можно просто быть. Не надо их добывать усилием — их можно замечать: несколько секунд, когда ничего не нужно, уже считаются.</div>`);
-  else why.push(`<div class="card"><span class="tag">Опора</span><br>У тебя есть то, на что можно опереться: умение заметить себя и не воевать с напряжением${(A[23]||0)>=2?', и человек рядом':''}. Это важнее, чем кажется.</div>`);
-
-  // who to see
   const doc=[];
-  if(F('chest')||F('breath'))doc.push(`<div class="card alert"><div class="who">Терапевт или кардиолог — не откладывая</div>Боль в груди и одышку нельзя списывать на нервы, пока их не проверили: ЭКГ, давление, анализы. <b>Если боль в груди сильная, длится больше нескольких минут или отдаёт в руку, челюсть, спину — сразу 103 или 112.</b></div>`);
-  if(r.gad>=10||r.phq>=3||r.level>=3)doc.push(`<div class="card"><div class="who">Психотерапевт или психиатр</div>Это врач, который лечит тревогу и бессонницу${r.phq>=3?' и подавленность':''}. Сейчас тревоги ${r.gad>=10?'достаточно много, чтобы с ней стоило работать со специалистом':'много'}. Он может предложить разговорную терапию, а если нужно — лекарство. Идти к нему не значит «быть психом»: так же идут к стоматологу с больным зубом.</div>`);
-  else if(r.gad>=5||r.meta>=5||r.level>=2)doc.push(`<div class="card"><div class="who">Психолог (КПТ)</div>Несколько встреч с психологом, работающим в когнитивно-поведенческой терапии, хорошо помогают разомкнуть круг «тревожусь из-за тревоги» и научиться выключать режим тревоги. Можно и онлайн.</div>`);
-  if(r.body>=6||r.flags.some(f=>f!=='none'&&f!=='alco')||r.level>=2)doc.push(`<div class="card"><div class="who">Терапевт — проверить тело</div>Часть «нервных» симптомов даёт само тело — это быстро проверяется. Стоит попросить:<ul><li>общий анализ крови и ферритин (запас железа)</li><li>гормоны щитовидки (ТТГ) — её избыток ощущается как тревога</li><li>глюкозу, витамин D и B12</li><li>давление и ЭКГ</li></ul></div>`);
-  if(F('rls')||F('legs')||F('edema'))doc.push(`<div class="card"><div class="who">Невролог — про ноги</div>${F('rls')?'Желание двигать ногами вечером похоже на синдром беспокойных ног — его часто связывают с нехваткой железа, и он хорошо лечится. ':''}${F('legs')?'Судороги, онемение и боль стоит посмотреть отдельно. ':''}${F('edema')?'Отёки — повод проверить сердце, почки и вены, скажи о них терапевту.':''}</div>`);
-  if(r.sleep>=6)doc.push(`<div class="card"><div class="who">Про сон</div>Сон заметно нарушен. Лучше всего бессонницу лечит не снотворное, а <b>КПТ бессонницы</b> — короткий курс у сомнолога или психотерапевта. Можно сразу сказать врачу: «хочу КПТ-И».</div>`);
-  if(F('alco'))doc.push(`<div class="card"><div class="who">Про алкоголь</div>Алкоголь снимает напряжение вечером, но ночью и наутро отыгрывает его обратно — сон становится поверхностным, тревога выше. Стоит сказать об этом врачу честно.</div>`);
-  if(!doc.length)doc.push(`<div class="card"><div class="who">Пока врач не нужен</div>Ничего тревожного не видно. Если что-то изменится — тест можно пройти снова через пару недель.</div>`);
+  if(F('chest'))doc.push(`<div class="card alert"><div class="who">Боль в груди — не откладывать</div>Показать терапевту или кардиологу в ближайшие дни: ЭКГ, давление. <b>Если боль сильная, дольше нескольких минут или отдаёт в руку, челюсть, спину — сразу 103 или 112.</b></div>`);
+  if([2,3,4,6].some(k=>rows[k].l===2)||F('edema')||rows[5].l===2)doc.push(`<div class="card"><div class="who">Терапевт</div>Один визит, чтобы проверить тело: давление, ЭКГ, анализ крови (сахар, холестерин, щитовидка)${r.smoker&&r.mmrc>=1?', спирометрия':''}.${F('edema')?' <b>Об отёках ног обязательно сказать.</b>':''}</div>`);
+  if(r.stop>=3)doc.push(`<div class="card"><div class="who">Сомнолог</div>Проверить сон на апноэ: прибор надевают на одну ночь, часто можно дома. Если апноэ есть, его лечат, и днём становится больше сил.</div>`);
+  if(r.smoker)doc.push(`<div class="card"><div class="who">Бросить курить — с врачом</div>Терапевт или кабинет отказа от курения подберёт лекарство и поддержку. С ними шансы бросить заметно выше, чем одной силой воли.</div>`);
+  if(rows[5].l>=1)doc.push(`<div class="card"><div class="who">Про алкоголь</div>Честно рассказать терапевту, сколько и как часто. Если сократить сложно, помогает нарколог — это обычный врач, можно анонимно.</div>`);
+  if(r.phq4>=6||r.dt>=7||r.gad2>=3||r.phq2>=3)doc.push(`<div class="card"><div class="who">Психотерапевт</div>Врач, который лечит тревогу, бессонницу и подавленность разговором, а если нужно — лекарством. Идти к нему так же нормально, как к стоматологу.</div>`);
+  else if(r.phq4>=3||r.dt>=4)doc.push(`<div class="card"><div class="who">Психолог</div>Несколько встреч с психологом, работающим в когнитивно-поведенческой терапии, помогают выключать тревогу. Можно онлайн.</div>`);
+  if(F('rls')||F('cramp'))doc.push(`<div class="card"><div class="who">Невролог</div>${F('rls')?'Беспокойство в ногах по вечерам бывает при нехватке железа — стоит проверить ферритин. ':''}${F('cramp')?'Судороги и онемение стоит посмотреть отдельно.':''}</div>`);
+  if(!doc.length)doc.push(`<div class="card"><div class="who">Пока врач не нужен</div>Можно пройти тест снова через месяц.</div>`);
 
-  const pr=`
-   <div class="card breathe"><span class="tag">Минута выдоха</span><div class="ring" id="ring"><span id="rt">старт</span></div>
-     <div style="font-size:15px;color:var(--dim)">Вдох носом 4 секунды, длинный выдох 6–7. Длинный выдох — самый прямой способ сказать телу «можно».</div>
-     <button class="go" id="bb" style="margin-top:16px;padding:15px" onclick="breathe()">Подышать минуту</button></div>
-   <div class="card"><span class="tag">Для ног</span><br>Лёжа: напряги ступни и икры изо всех сил на 5 секунд — и отпусти на 20. Почувствуй разницу. Потом бёдра, живот, плечи. Мышцы легче отпустить, если сначала их напрячь.</div>
-   <div class="card"><span class="tag">Не воевать</span><br>Найди, где сейчас напряжение. Не убирай его — просто побудь рядом три вдоха, как с погодой за окном. Тревога — то, что происходит, а не то, кто ты. Тот, кто её замечает, сам не напряжён.</div>
-   <div class="card"><span class="tag">Движение</span><br>20–30 минут быстрой ходьбы в день. Для тела это «побег состоялся» — и оно может выдохнуть.</div>`;
+  const tips=[`<div class="card breathe"><span class="tag">Минута выдоха</span><div class="ring" id="ring"><span id="rt">старт</span></div>
+     <div style="font-size:15px;color:var(--dim)">Вдох 4 секунды, выдох 6. Медленное дыхание с длинным выдохом успокаивает нервную систему.</div>
+     <button class="go" id="bb" style="margin-top:16px;padding:15px" onclick="breathe()">Подышать минуту</button></div>`];
+  if(r.body>=1)tips.push(`<div class="card"><span class="tag">Отпустить мышцы</span>Лёжа: напряги ступни и икры на 5 секунд — отпусти на 20. Потом бёдра, живот, плечи. После напряжения мышцы отпускаются легче.</div>`);
+  if(r.news>=2)tips.push(`<div class="card"><span class="tag">Новости</span>Раз в день, в одно время и не перед сном. Важное всё равно дойдёт.</div>`);
+  tips.push(`<div class="card"><span class="tag">Замечать</span>Найди, где напряжение, и просто побудь с ним три вдоха, не прогоняя. На этом построены программы осознанности (MBSR) — их действие хорошо изучено.</div>`);
 
   app.innerHTML=topbar()+`<div class="screen"><div class="res">
-   <div class="rk">Сейчас твоя нервная система</div>
-   <div class="state">${STATES[r.level][0]}</div>
-   <div class="gauge">${[0,1,2,3].map(k=>`<i class="${k<=r.level?'on':''} ${r.level>=2?'hot':''}"></i>`).join('')}</div>
-   <div class="gl"><span>покой</span><span>сирена</span></div>
-   <div class="desc">${STATES[r.level][1]}</div>
-   <div class="grid">
-     ${tile('Тело',r.body,max('body'))}
-     ${tile('Сон',r.sleep,max('sleep'))}
-     ${tile('Тревога · GAD-7',r.gad,21,r.gadBand)}
-     ${tile('Настроение · PHQ-2',r.phq,6,r.phq>=3?'стоит проверить':'в норме')}
-     ${tile('Стресс о стрессе',r.meta,max('meta'))}
-     ${tile('Опора',r.res,max('res'))}
-   </div>
-   <div class="sec"><h2>Что происходит</h2>${why.join('')}</div>
-   <div class="sec"><h2>К кому можно пойти</h2>${doc.join('')}</div>
-   <div class="sec"><h2>Попробовать сегодня</h2>${pr}</div>
-   <button class="go" onclick="share()">Отправить результат</button>
-   <button class="ghost" onclick="start()">Пройти заново</button>
-   <p class="foot">Это не диагноз. GAD-7 и PHQ-2 — признанные короткие опросники, которыми пользуются врачи; остальное — ориентир для разговора с врачом. Если появляются мысли, что жить не хочется, — не жди, сразу обратись к врачу или позвони 112.</p>
+   <div class="rk">Итог</div><div class="big">${title}</div>
+   <div class="legend"><span><i style="background:var(--ok)"></i>в порядке</span><span><i style="background:var(--mid)"></i>внимание</span><span><i style="background:var(--hi)"></i>к врачу</span></div>
+   <div class="rows">${rows.map((x,k)=>`<div class="rw" id="rw${k}"><button class="rh" onclick="this.parentNode.classList.toggle('open')"><span class="dot" style="background:${C[x.l]}"></span><span class="rn">${x.n}</span><span class="rv">${x.v[x.l]}</span></button><div class="rd">${x.d}<span class="m">${x.m}</span></div></div>`).join('')}</div>
+   <div style="text-align:center;font-size:13px;color:var(--faint);margin-top:10px">Нажми на строку — объяснение</div>
+   <div class="sec"><h2>К кому идти</h2>${doc.join('')}</div>
+   <div class="sec"><h2>Попробовать сегодня</h2>${tips.join('')}</div>
+   <button class="ghost" style="margin-top:20px" onclick="start()">Пройти заново</button>
+   <p class="foot">Это не диагноз. Тест собран из коротких опросников, которыми пользуются врачи и исследователи; источники — под каждой строкой. Если появляются мысли, что жить не хочется, — не жди, звони 112 или иди к врачу.</p>
   </div></div>`;
   window.scrollTo(0,0);
-  window._r=r;
 }
 
 let bt=null;
@@ -255,17 +341,9 @@ function breathe(){
     if(n>=6){bt=null;rt.textContent='хорошо';bb.textContent='Ещё минуту';ring.style.setProperty('--t','2s');ring.style.setProperty('--s',.55);return}
     rt.textContent='вдох';ring.style.setProperty('--t','4s');ring.style.setProperty('--s',1);ring.style.setProperty('--o',1);
     bt=setTimeout(()=>{rt.textContent='выдох';ring.style.setProperty('--t','6s');ring.style.setProperty('--s',.55);ring.style.setProperty('--o',.6);
-      bt=setTimeout(()=>{n++;step()},6000)},4000);
-  };step();
+      bt=setTimeout(()=>{n++;step()},6000)},4000)};
+  step();
 }
-
-function share(){
-  const r=window._r;
-  const t=`Выдох — мой результат\nНервная система: ${STATES[r.level][0]}\nТело ${r.body}/${max('body')}, сон ${r.sleep}/${max('sleep')}\nТревога (GAD-7): ${r.gad}/21 — ${r.gadBand}\nНастроение (PHQ-2): ${r.phq}/6\nСтресс о стрессе: ${r.meta}/${max('meta')}, опора: ${r.res}/${max('res')}\n${location.href}`;
-  if(navigator.share)navigator.share({text:t}).catch(()=>{});
-  else{navigator.clipboard&&navigator.clipboard.writeText(t);alert('Скопировано')}
-}
-
 hello();
 </script>
 </body>
