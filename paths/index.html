@@ -183,8 +183,7 @@ const STANCE = [
 const Q = [
  { d:5, tau:.8, q:["Tarde libre.","Свободный вечер.","A free evening."],
    o:[["Algo útil","Сделать что-то полезное","Do something useful"],["Pasear sin rumbo","Бродить без цели","Wander aimlessly"],["Silencio, a solas","Тишина, один","Silence, alone"],["Cantar y agradecer","Петь и благодарить","Sing and give thanks"]] },
- { d:1, tau:.9, q:["Por la mañana, en el espejo ves…","Утром в зеркале ты видишь…","In the morning mirror you see…"],
-   o:[["Un montón de hábitos","Набор привычек","A heap of habits"],["Un cuerpo","Тело","A body"],["Algo más grande","Что-то большее","Something bigger"],["A mí, único","Меня, единственного","Me, one of a kind"]] },
+ { d:1, tau:1.1, g:"blend", q:["Esta gota eres tú.","Эта капля — ты.","This drop is you."] },
  { d:3, tau:.8, q:["Atasco, y llegas tarde.","Пробка, и ты опаздываешь.","Traffic jam, and you're late."],
    o:[["Busco otra ruta","Ищу объезд","I look for a detour"],["Pues espero","Ну, постою","Well, I wait"],["Noto cómo me enfado","Замечаю, как злюсь","I notice my anger"],["Será por algo","Значит, так надо","It's meant to be"]] },
  { d:0, tau:1, g:"sky", q:["El cielo de noche. Hazlo como lo sientes.","Ночное небо. Сделай его таким, как чувствуешь.","The night sky. Make it the way you feel it."] },
@@ -226,17 +225,16 @@ const Q = [
  { d:1, tau:1, g:"self", q:["Esto eres tú. Encuentra tu forma.","Это ты. Найди свой вид.","This is you. Find your form."] },
  { d:4, tau:.8, q:["Aprendes un oficio nuevo. ¿Cómo?","Учишься новому ремеслу. Как?","Learning a new craft. How?"],
    o:[["Con los mejores libros y vídeos","По лучшим книгам и видео","From the best books and videos"],["Solo, probando","Сам, методом проб","Alone, by trial"],["Con un maestro, años","У одного мастера, годами","With one master, for years"],["Como en la escuela antigua","Как принято в старой школе","The old-school way"]] },
- { d:3, tau:.9, q:["Se rompe tu móvil el día antes de un plazo.","Сломался телефон за день до дедлайна.","Your phone breaks the day before a deadline."],
-   o:[["Lo arreglo","Чиню","I fix it"],["Pasará","Пройдёт","It'll pass"],["¿Por qué me agobia tanto?","Почему меня это так держит?","Why does it grip me so?"],["Algo querrá enseñarme","Зачем-то это нужно","It's here to teach me"]] },
- { d:0, tau:.9, q:["Piensas en alguien… y te llama.","Подумал о человеке — и он позвонил.","You think of someone… and they call."],
-   o:[["Casualidad","Совпадение","Coincidence"],["Hay un patrón","Закономерность","There's a pattern"],["Todo está conectado","Всё связано","Everything connects"],["Es una señal","Это знак","It's a sign"]] },
- { d:6, tau:.7, q:["Un vecino echó un gatito a la calle. ¿Por qué está mal?","Сосед выкинул котёнка на улицу. Почему это плохо?","A neighbour threw a kitten out. Why is it wrong?"],
-   o:[["La sociedad se vuelve más dura","Общество становится жёстче","Society gets harder"],["Va contra la naturaleza","Это против природы","It's against nature"],["El gatito tiene miedo y frío","Котёнку страшно и холодно","The kitten is scared and cold"],["Es pecado","Это грех","It's a sin"]] },
+ { d:1, tau:.8, q:["Una foto tuya de niño.","Твоя детская фотография.","A photo of you as a child."],
+   o:[["Era otra persona","Это был другой человек","That was someone else"],["Soy yo, solo más joven","Это я, только младше","That's me, just younger"],["La misma mirada que en todos","Тот же взгляд, что и во всех","The same gaze as in everyone"],["Soy yo, por dentro igual","Это я, внутри тот же","That's me, the same inside"]] },
+ { d:0, tau:.7, q:["Una tormenta en el mar. Miras desde la orilla.","Шторм на море. Смотришь с берега.","A storm at sea. You watch from the shore."],
+   o:[["Física hermosa","Красивая физика","Beautiful physics"],["La naturaleza tiene sus leyes","У природы свои законы","Nature has its own laws"],["Siento que eso también soy yo","Чувствую, что это тоже я","I feel that's me too"],["Siento la grandeza del Creador","Чувствую величие Творца","I feel the Creator's greatness"]] },
+ { d:9, tau:.8, q:["Planes para los próximos diez años.","Планы на ближайшие десять лет.","Plans for the next ten years."],
+   o:[["No hago planes, la vida es imprevisible","Не загадываю, жизнь непредсказуема","No plans, life is unpredictable"],["Todo volverá a lo de siempre","Всё вернётся на круги своя","It'll all come back round"],["Quiero salir de esta carrera algún día","Хочу когда-нибудь выйти из этой гонки","One day I want to step out of the race"],["Voy hacia mi meta principal","Иду к главной цели","Heading for my main goal"]] },
  { d:2, tau:1, g:"line", q:["Una línea termina. ¿Cómo?","Линия заканчивается. Как?","A line ends. How?"] },
  { d:9, tau:.8, q:["Lees noticias de hace cien años.","Читаешь новости столетней давности.","You read news from a hundred years ago."],
    o:[["Puro caos","Сплошной хаос","Pure chaos"],["Todo se repite","Всё повторяется","Everything repeats"],["Se repite, pero hay salida","Повторяется, но выйти можно","It repeats, but there's a way out"],["Vamos hacia algo","Мы куда-то идём","We're heading somewhere"]] },
- { d:8, tau:.8, q:["Te regalan unas vacaciones de lujo total.","Тебе дарят отпуск с любой роскошью.","You're gifted a holiday of total luxury."],
-   o:[["Lo disfruto todo a tope","Беру всё по полной","I enjoy it all to the max"],["Un poco, sin empacharme","Понемногу, чтобы не пресытиться","A little, without overdoing it"],["Me alegra, pero sin eso también","Рад, но и без этого хорошо","Glad, but fine without it too"],["Lo rechazo, no me hace falta","Откажусь, мне не нужно","I'd decline, I don't need it"]] },
+ { d:8, tau:1.1, g:"color", q:["¿Cuánto color necesitas?","Сколько цвета тебе нужно?","How much colour do you need?"] },
  { d:11, tau:.8, q:["Dos abuelas discuten cuál receta de sopa es la buena.","Две бабушки спорят, чей рецепт супа правильный.","Two grannies argue whose soup recipe is the right one."],
    o:[["Las dos se lo inventan","Обе выдумывают","Both are making it up"],["Las dos tienen razón","Обе правы","Both are right"],["Una es un poco mejor","Одна чуть лучше","One is a bit better"],["Solo una es la buena","Правильный — только один","Only one is right"]] }
 ];
@@ -294,6 +292,27 @@ const GFX = {
     if (a(3)) { g.globalAlpha = a(3); g.beginPath(); g.moveTo(w*.1, h*.62); g.lineTo(w*.88, h*.38); g.stroke();
       g.beginPath(); g.moveTo(w*.88, h*.38); g.lineTo(w*.8, h*.38); g.moveTo(w*.88, h*.38); g.lineTo(w*.83, h*.45); g.stroke(); }
     g.globalAlpha = 1;
+  },
+  /* gota: 3 propia y nítida · 2 se mezcla en parte · 0 disuelta del todo en el campo */
+  blend(g, w, h, t){
+    const m = 1 - t/3, cx = w*.5, cy = w*.5, R = w*.4;
+    const F = [64,138,150], Dc = [232,150,72], mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v)*k));
+    g.fillStyle = `rgb(${F})`; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+    const c = mix(Dc, F, m*m*.95 + m*.05), r = w*.12, x = cx + w*.04, y = cy - w*.03, soft = r*(.04 + 1.6*m);
+    const gr = g.createRadialGradient(x, y, Math.max(0, r - soft*.5), x, y, r + soft);
+    gr.addColorStop(0, `rgba(${c},${1 - .85*m*m})`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r + soft, 0, 7); g.fill();
+    if (m < .35) { g.globalAlpha = 1 - m/.35; g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.globalAlpha = 1; }
+  },
+  /* color: 0 muy vivo y variado → 3 calmo, casi monocromo */
+  color(g, w, h, t, seed){
+    const R = mulberry(seed), f = 1 - t/3, n = 7;
+    const base = 205, sat = 8 + 80*f, spread = 340*f;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const hue = (base + (R() - .5)*spread + 360) % 360, l = 38 + R()*22 + 14*(1 - f);
+      g.fillStyle = `hsl(${hue},${sat}%,${l}%)`;
+      g.beginPath(); g.arc((x + .5)*w/n + (R() - .5)*w*.02, (y + .5)*w/n + (R() - .5)*w*.02, w/n*(.28 + .14*R()), 0, 7); g.fill();
+    }
   },
   /* suficiente: muchos puntos grandes (0) → uno pequeño (3) */
   enough(g, w, h, t, seed){
