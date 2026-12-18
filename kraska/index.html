@@ -716,7 +716,7 @@ function askSensor(){if(askedPerm||!IOSP||cfg.tilt==='joy'||NOSENS)return;askedP
     if(s==='granted'){setTimeout(()=>{if(!sensorSeen&&cfg.tilt!=='joy'){try{localStorage.setItem('pour-nosens','1')}catch(e){}cfg.tilt='joy';save();resetKeys();location.reload()}},2500)}
     else{try{localStorage.setItem('pour-nosens','2')}catch(e){}resetKeys();location.reload()}
   }).catch(()=>{askedPerm=false})}catch(e){askedPerm=false}}
-document.addEventListener('pointerdown',askSensor,true);
+document.addEventListener('touchend',askSensor,true);document.addEventListener('click',askSensor,true);
 function refreshSeg(){el('tiltS').classList.toggle('on',cfg.tilt!=='joy');el('tiltJ').classList.toggle('on',cfg.tilt==='joy')}
 function applyMode(){el('joyW').style.display=JOY?'block':'none';el('zeroB').style.display=JOY?'none':'flex';layout();setTilt(0,0);refreshSeg()}
 const switchMode=m=>{cfg.tilt=m;save();try{localStorage.removeItem('pour-nosens')}catch(e){}resetKeys();location.reload()};
@@ -841,7 +841,7 @@ function updPair(){
   const bx=(pair.b[0]-BW/2)*view.z,by=(pair.b[1]-BH/2)*view.z;
   view.ox=mx-cv.clientWidth/2-(bx*c-by*s);view.oy=my-cv.clientHeight/2-(bx*s+by*c);
   el('reset').classList.add('show')}
-cv.addEventListener('pointerdown',e=>{askSensor();if(!sim)return;cv.setPointerCapture(e.pointerId);
+cv.addEventListener('pointerdown',e=>{if(!sim)return;cv.setPointerCapture(e.pointerId);
   const [sx,sy]=scr(e),now=performance.now(),p={sx,sy,x0:sx,y0:sy,t:now,role:'pending'};ptr.set(e.pointerId,p);
   if(!pair)for(const [id,q] of ptr)if(id!==e.pointerId&&q.role==='pending'&&now-q.t<170){startPair(id,q,e.pointerId,p);break}});
 cv.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;[p.sx,p.sy]=scr(e);
